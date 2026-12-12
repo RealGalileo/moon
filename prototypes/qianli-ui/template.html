@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE — throwaway. Question: what should the "write your heart → matched quote cards" experience look like?
+     Three structurally different variants, switchable via #a / #b / #c and the floating bottom bar.
+     Matching here is a keyword stand-in for the real LLM + vector pipeline. Built by build.py from content/quotes.csv. -->
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>千里共婵娟 原型</title>
+<meta name="claude:search" content="A prototype of a website where you write down how you feel and what you are going through, and it finds a classical Chinese poem or a famous quote from someone who once faced a similar situation, with a short note on the author's circumstances. Night sky with a rising moon over mountains; three layout variants (letter, conversation, hand scroll) and Simplified Chinese, Traditional Chinese and English.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;600&family=Noto+Serif+TC:wght@400;600&family=Noto+Serif:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--sky:#0b1026;--sky2:#1d2850;--ink:#e8e6df;--mute:#a3a8ba;--moon:#f4efdc;--paper:#eceef3;--pink:#14161d;--seal:#c8452c;--line:#2b3458;--card:#141b38;
+--serif:"Noto Serif SC","Noto Serif TC","Songti SC",serif}
+:root[lang=zh-Hant]{--serif:"Noto Serif TC","Noto Serif SC","Songti TC",serif}
+:root[lang=en]{--serif:"Noto Serif",Georgia,"Noto Serif SC",serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--sky);color:var(--ink);font:16px/1.6 var(--serif);overflow-x:clip;padding-bottom:96px}
+button,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:999px;border:1px solid var(--line);background:transparent;padding:0 18px}
+button:hover{border-color:var(--mute)}
+:focus-visible{outline:2px solid var(--moon);outline-offset:2px}
+.top{position:absolute;inset:0 0 auto 0;display:flex;justify-content:space-between;align-items:center;padding:12px max(4vw,16px);z-index:5}
+.brand{font-size:17px;letter-spacing:.1em;color:var(--moon)}
+.langs{display:flex;gap:4px}
+.langs button{min-width:44px;padding:0 10px;font-size:15px;border-color:transparent}
+.langs button[aria-pressed=true]{border-color:var(--moon);color:var(--moon)}
+.sky{display:block;width:100%;height:100%}
+.moon{transition:transform 2.6s cubic-bezier(.2,.7,.2,1)}
+.rise .moon{transform:translateY(-120px)}
+textarea{width:100%;font-size:17px;line-height:1.7;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:14px 16px;resize:vertical;min-height:120px}
+textarea::placeholder{color:#7c829a}
+.go{background:var(--moon);color:#141830;border-color:var(--moon);font-weight:600;padding:0 28px}
+.go:hover{background:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center;color:var(--mute);font-size:14px}
+.chips button{font-size:14px;min-height:36px;padding:0 12px;color:var(--mute)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.note{color:var(--mute);font-size:14px}
+.q{font-weight:600;color:var(--moon)}
+.orig{color:var(--mute);font-style:italic;font-size:15px;margin-top:6px}
+.meta{color:var(--mute);font-size:14px}
+.lab{font-size:13px;color:var(--mute);margin:14px 0 2px}
+.ctx{white-space:pre-line;color:var(--mute);font-size:16px;line-height:1.9;margin-top:6px}
+.ctx mark{background:none;color:var(--moon);font-weight:600}
+.res{border-left:2px solid var(--seal);padding-left:12px;margin-top:14px}
+.src{font-size:13px;color:#7c829a;margin-top:10px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+.acts button{font-size:14px;min-height:40px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.tags span{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:1px 10px;color:var(--mute)}
+.crisis{background:#1c2244;border:1px solid var(--moon);border-radius:18px;padding:22px}
+.crisis h3{margin:0 0 8px;color:var(--moon)}
+.crisis ul{padding-left:18px;margin:10px 0}
+.empty{color:var(--mute);padding:16px 0}
+.seal{flex:none;width:44px;height:44px;border-radius:6px;background:var(--seal);color:#fff;display:grid;place-items:center;font-weight:600;font-size:20px}
+
+/* ---------- Variant A: moonlit letter ---------- */
+.A-hero{position:relative;height:clamp(260px,44vh,440px)}
+.A-hero h1{position:absolute;left:0;right:0;bottom:22%;text-align:center;margin:0;font-size:clamp(36px,6vw,52px);line-height:1.05;letter-spacing:.18em;color:var(--moon);font-weight:600}
+:root[lang=en] .A-hero h1{letter-spacing:.02em}
+.A-hero p{position:absolute;left:16px;right:16px;bottom:8%;text-align:center;margin:0;color:var(--mute)}
+.A-body{max-width:760px;margin:0 auto;padding:20px max(4vw,16px)}
+.A-main{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:clamp(20px,4vw,36px);margin-top:28px}
+.A-main .q{font-size:clamp(24px,3.6vw,32px);line-height:1.5}
+.A-side{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:16px}
+.A-side article{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.A-side .q{font-size:19px;line-height:1.55}
+
+/* ---------- Variant B: letters exchange ---------- */
+.B-wrap{display:flex;flex-direction:column;min-height:100vh}
+.B-strip{height:150px;position:relative;flex:none}
+.B-strip h1{position:absolute;left:max(4vw,16px);bottom:18px;margin:0;font-size:32px;line-height:1.05;color:var(--moon);font-weight:600}
+.B-log{flex:1;max-width:720px;width:100%;margin:0 auto;padding:16px max(4vw,16px) 24px;display:flex;flex-direction:column;gap:18px}
+.B-me{align-self:flex-end;max-width:85%;background:#2a3460;border-radius:18px 18px 4px 18px;padding:12px 16px;white-space:pre-wrap}
+.B-sys{align-self:center;color:var(--mute);font-size:14px}
+.B-reply{display:flex;gap:12px;align-items:flex-start;max-width:92%}
+.B-letter{background:var(--paper);color:#1b1e2a;border-radius:4px 18px 18px 18px;padding:18px 20px}
+.B-letter .q{color:#141830;font-size:20px;line-height:1.6}
+.B-letter .meta,.B-letter .lab,.B-letter .src,.B-letter .orig{color:#5a6075}
+.B-letter .tags span{border-color:#c5c9d6;color:#5a6075}
+.B-letter button{border-color:#c5c9d6;color:#1b1e2a}
+.B-compose{position:sticky;bottom:0;background:linear-gradient(transparent,var(--sky) 30%);padding:24px max(4vw,16px) 84px}
+.B-compose>div{max-width:720px;margin:0 auto;display:flex;gap:10px;align-items:flex-end}
+.B-compose textarea{min-height:56px;height:56px}
+
+/* ---------- Variant C: hand scroll ---------- */
+.C-head{position:relative;height:clamp(220px,34vh,320px)}
+.C-form{position:absolute;left:max(4vw,16px);right:max(4vw,16px);bottom:18px;max-width:900px;margin:0 auto;display:flex;gap:10px;align-items:flex-end}
+.C-form textarea{min-height:56px;height:56px;background:rgba(11,16,38,.75)}
+.C-scroll{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x mandatory;padding:24px max(4vw,16px);scrollbar-color:var(--line) transparent}
+.C-panel{flex:none;scroll-snap-align:center;width:min(88vw,620px);min-height:min(66vh,560px);background:var(--paper);color:#1b1e2a;border-radius:6px;padding:28px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;position:relative}
+.C-panel .q{color:#141830}
+.C-v{writing-mode:vertical-rl;font-size:clamp(24px,3.4vw,32px);line-height:1.8;max-height:min(58vh,500px);letter-spacing:.08em}
+.C-h .q{font-size:24px;line-height:1.5}
+.C-panel .meta,.C-panel .lab,.C-panel .src,.C-panel .orig{color:#5a6075}
+.C-panel .tags span{border-color:#c5c9d6;color:#5a6075}
+.C-panel button{border-color:#c5c9d6;color:#1b1e2a}
+.C-panel .seal{position:absolute;right:20px;bottom:20px;width:36px;height:36px;font-size:16px}
+.C-nav{display:flex;justify-content:center;gap:10px;padding:0 16px}
+.C-body{max-width:900px;margin:0 auto;padding:0 max(4vw,16px)}
+.C-hero-text{position:absolute;left:max(4vw,16px);top:64px;right:16px}
+.C-hero-text h1{margin:0;font-size:clamp(32px,5vw,48px);line-height:1.05;color:var(--moon);font-weight:600}
+.C-hero-text p{margin:8px 0 0;color:var(--mute)}
+@media(max-width:600px){.C-panel{grid-template-columns:1fr}.C-v{writing-mode:horizontal-tb;max-height:none;font-size:24px;order:-1}}
+
+/* ---------- prototype chrome ---------- */
+#bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;background:#fff;color:#111;border-radius:999px;padding:4px;box-shadow:0 6px 24px rgba(0,0,0,.45);z-index:20;font:14px/1.2 system-ui,sans-serif}
+#bar button{border:0;color:#111;min-width:44px;font-size:18px}
+#bar span{padding:0 10px;white-space:nowrap}
+#dbg{position:fixed;left:12px;bottom:76px;max-width:min(420px,calc(100vw - 24px));background:#05070f;border:1px solid var(--line);border-radius:12px;z-index:19;font:13px/1.5 ui-monospace,Menlo,monospace;color:#b9c0d8}
+#dbg summary{padding:8px 12px;cursor:pointer;font-family:system-ui,sans-serif}
+#dbg pre{margin:0;padding:0 12px 12px;max-height:40vh;overflow:auto;white-space:pre-wrap}
+#modal{position:fixed;inset:0;background:rgba(3,5,12,.8);display:none;place-items:center;z-index:30;padding:16px}
+#modal.on{display:grid}
+.share{width:min(380px,100%);aspect-ratio:3/4;background:linear-gradient(#0b1026,#1d2850);border-radius:16px;padding:28px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.share .q{font-size:22px;line-height:1.6}
+.share .m{position:absolute;right:-30px;top:-30px;width:140px;height:140px;border-radius:50%;background:radial-gradient(circle at 40% 40%,#fffaf0,#e9dfc0 60%,#cfc39f)}
+.share footer{display:flex;justify-content:space-between;color:var(--mute);font-size:13px}
+#toast{position:fixed;left:50%;top:16px;transform:translateX(-50%);background:var(--moon);color:#141830;padding:8px 16px;border-radius:999px;z-index:40;font-size:14px;display:none}
+.foot{max-width:760px;margin:40px auto 0;padding:0 16px;color:#7c829a;font-size:13px;text-align:center}
+@media (prefers-reduced-motion:reduce){.moon{transition:none}}
+</style>
+</head>
+<body>
+<header class="top"><span class="brand" id="brand">千里共婵娟</span><div class="langs" id="langs"></div></header>
+<main id="app"></main>
+<p class="foot" id="foot"></p>
+<details id="dbg"><summary id="dbgsum">匹配过程（原型）</summary><pre id="dbgout">—</pre></details>
+<div id="modal" role="dialog" aria-modal="true"><div id="mbody" style="width:min(420px,100%)"></div></div>
+<div id="toast"></div>
+<nav id="bar" aria-label="Prototype variant switcher"><button id="prev" aria-label="Previous variant">←</button><span id="vlabel"></span><button id="next" aria-label="Next variant">→</button></nav>
+<script>
+{
+const D = __DATA__;
+const E = D.entries, KW = D.kw, TH = D.tagHant;
+const POS = new Set(KW.positive);
+const TAG_EN = {"落榜":"failing an exam","考试失利":"a bad exam","学业压力":"study pressure","金榜题名":"passing at last","失业":"losing a job","求职失败":"job rejections","职场受挫":"setbacks at work","仕途受挫":"a career setback","怀才不遇":"talent overlooked","压力过大":"crushing pressure","辞职":"walking away from a job","机会来临":"a long-awaited chance","志得意满":"a moment of triumph","新的开始":"a fresh start","苦尽甘来":"sweetness after hardship","好消息":"good news","重获自由":"freedom regained","安定下来":"finally settling down","欢聚":"a joyful gathering","重逢":"reunion","新婚":"a wedding","失恋":"heartbreak","异地恋":"love across distance","思念远方的人":"missing someone far away","与亲人分离":"separation from family","朋友远行":"a friend leaving","亲人离世":"losing someone dear","疾病":"illness","残疾":"disability","年老":"growing old","中年危机":"a midlife reckoning","漂泊异乡":"life far from home","贫困":"being broke","人生低谷":"rock bottom","前途迷茫":"not knowing the way","被误解":"being misunderstood","不被理解":"no one understanding","被轻视":"being looked down on","遭受屈辱":"humiliation","孤立无援":"being alone","家庭关系紧张":"family strain","追求理想":"chasing a dream","回顾人生":"looking back on a life","错失机会":"missed chances","理想受挫":"a dream crushed","身处绝境":"a dead end","喜悦":"joy","豪情":"high spirits","自信":"confidence","期待":"hope","迷茫":"feeling lost","孤独":"loneliness","悲伤":"grief","愤懑":"anger","不甘":"refusing to accept it","悔恨":"regret","焦虑":"anxiety","屈辱":"humiliation","思念":"longing","坚持":"holding on","释然":"letting go","慰藉":"comfort","激励":"courage","释然_t":"letting go","同喜":"shared joy"};
+
+const UI = {
+ hans:{brand:"千里共婵娟",title:"千里共婵娟",sub:"写下此刻的心情和处境。总有一个人，曾和你望着同一轮月亮。",ph:"今晚想说点什么？比如：二战考研又没上岸，觉得自己一事无成……",go:"寻找",rising:"月亮正在升起……",again:"再换一位",wrong:"不贴切",share:"分享卡片",sit:"当时的处境",ctx:"原文选段",ctxOrig:"原文选段",res:"共鸣",more:"多说一点吧：发生了什么，你现在是什么感受？这样更容易找到和你相似的人。",none:"这一次没有找到很贴切的人。换个说法，或者多写几句试试？",done:"相关的名言都看过了。换个说法再试试？",try:"试试：",ex:["二战考研又没上岸，觉得自己一事无成","终于拿到心仪的 offer 了！熬了大半年","一个人在外地工作，过年回不去家","奶奶走了一个月了，还是很想她","被领导当众批评，很委屈，没人理解我","下个月就要结婚了，又紧张又开心"],
+  ctitle:"你愿意说出来，已经很勇敢了",cbody:"此刻比任何名言都重要的，是有人陪着你。请拨打下面的热线，或者告诉一个你信任的人。",chk:"（号码上线前需逐一核实）",
+  hot:[["中国大陆","全国心理援助热线 12356"],["中国大陆","北京心理危机研究与干预中心 010-82951332"],["台湾","安心专线 1925"],["香港","撒玛利亚防止自杀会 2389 2222"],["美国","988 Suicide & Crisis Lifeline"]],
+  foot:"本站不能替代专业心理帮助。原型：名言数据为待审核草稿，你写下的内容不会被保存或上传。",toast:"已记录，谢谢（原型：只记在本页，刷新即清空）",fbT:"哪里不贴切？",fbR:[["situation","处境不像我"],["tone","语气不对"],["unclear","看不懂"],["source","出处好像有误"]],fbC:"附上我写的话，帮助改进匹配（匿名，可不选）",close:"关闭",shareNote:"正式版会把这张卡片生成图片。卡片上不包含你写下的心事。",resNote:"原型：共鸣句为模板，正式版由 AI 生成",you:"你",from:"来信",dbg:"匹配过程（原型）",
+  tplTag:(a,t)=>`和你一样，${a}也经历过「${t}」。`,tplUp:(a,t)=>`你此刻的高兴，${a}也有过：「${t}」。`,tplEmo:(a,t)=>`你说的「${t}」，${a}也懂。`,
+  V:{a:"月下信笺",b:"来信",c:"长卷"}},
+ hant:{brand:"千里共嬋娟",title:"千里共嬋娟",sub:"寫下此刻的心情和處境。總有一個人，曾和你望著同一輪月亮。",ph:"今晚想說點什麼？比如：二戰考研又沒上岸，覺得自己一事無成……",go:"尋找",rising:"月亮正在升起……",again:"再換一位",wrong:"不貼切",share:"分享卡片",sit:"當時的處境",ctx:"原文選段",ctxOrig:"原文選段",res:"共鳴",more:"多說一點吧：發生了什麼，你現在是什麼感受？這樣更容易找到和你相似的人。",none:"這一次沒有找到很貼切的人。換個說法，或者多寫幾句試試？",done:"相關的名言都看過了。換個說法再試試？",try:"試試：",ex:["二戰考研又沒上岸，覺得自己一事無成","終於拿到心儀的 offer 了！熬了大半年","一個人在外地工作，過年回不去家","奶奶走了一個月了，還是很想她","被領導當眾批評，很委屈，沒人理解我","下個月就要結婚了，又緊張又開心"],
+  ctitle:"你願意說出來，已經很勇敢了",cbody:"此刻比任何名言都重要的，是有人陪著你。請撥打下面的熱線，或者告訴一個你信任的人。",chk:"（號碼上線前需逐一核實）",
+  hot:[["台灣","安心專線 1925"],["香港","撒瑪利亞防止自殺會 2389 2222"],["中國大陸","全國心理援助熱線 12356"],["中國大陸","北京心理危機研究與干預中心 010-82951332"],["美國","988 Suicide & Crisis Lifeline"]],
+  foot:"本站不能替代專業心理幫助。原型：名言資料為待審核草稿，你寫下的內容不會被保存或上傳。",toast:"已記錄，謝謝（原型：只記在本頁，重新整理即清空）",fbT:"哪裡不貼切？",fbR:[["situation","處境不像我"],["tone","語氣不對"],["unclear","看不懂"],["source","出處好像有誤"]],fbC:"附上我寫的話，幫助改進匹配（匿名，可不選）",close:"關閉",shareNote:"正式版會把這張卡片生成圖片。卡片上不包含你寫下的心事。",resNote:"原型：共鳴句為模板，正式版由 AI 生成",you:"你",from:"來信",dbg:"匹配過程（原型）",
+  tplTag:(a,t)=>`和你一樣，${a}也經歷過「${t}」。`,tplUp:(a,t)=>`你此刻的高興，${a}也有過：「${t}」。`,tplEmo:(a,t)=>`你說的「${t}」，${a}也懂。`,
+  V:{a:"月下信箋",b:"來信",c:"長卷"}},
+ en:{brand:"A Thousand Miles, One Moon",title:"One moon, a thousand miles apart",sub:"Write how you feel and what you're going through. Someone, somewhere in history, once looked up at the same moon.",ph:"What's on your mind tonight? e.g. I failed the entrance exam a second time and feel like a failure…",go:"Find",rising:"The moon is rising…",again:"Show another",wrong:"Not a fit",share:"Share card",sit:"What they were going through",ctx:"In context",ctxOrig:"In the original",res:"Why it echoes",more:"Tell me a little more — what happened, and how do you feel right now? That makes it easier to find someone like you.",none:"No close match this time. Try saying it another way, or add a little more?",done:"You've seen every related quote. Try saying it another way?",try:"Try:",ex:["I failed the entrance exam again and feel like a failure","I finally got the job offer I wanted after months!","I'm working alone in a new city and can't go home for the holidays","My grandmother passed away a month ago and I still miss her","My boss criticized me in front of everyone and nobody understands"],
+  ctitle:"Thank you for saying it out loud",cbody:"Right now, having someone with you matters more than any quote. Please call one of these lines, or tell someone you trust.",chk:"(numbers to be verified before launch)",
+  hot:[["US","988 Suicide & Crisis Lifeline"],["UK & Ireland","Samaritans 116 123"],["Mainland China","12356"],["Taiwan","1925"],["Hong Kong","Samaritan Befrienders 2389 2222"]],
+  foot:"This site is not a substitute for professional help. Prototype: quotes are unreviewed drafts; nothing you write is saved or sent anywhere.",toast:"Noted, thank you (prototype: kept on this page only)",fbT:"What's off?",fbR:[["situation","Not my situation"],["tone","Wrong tone"],["unclear","Hard to understand"],["source","Source looks wrong"]],fbC:"Include what I wrote, to help improve matching (anonymous, optional)",close:"Close",shareNote:"The real site will render this card as an image. Your own words are never on it.",resNote:"Prototype: the echo line is a template; the real site writes it with AI",you:"You",from:"A letter",dbg:"Matching (prototype)",
+  tplTag:(a,t)=>`Like you, ${a} knew ${t}.`,tplUp:(a,t)=>`${a} knew this kind of joy too: ${t}.`,tplEmo:(a,t)=>`${a} knew ${t} as well.`,
+  V:{a:"Moonlit letter",b:"Letters",c:"Hand scroll"}}
+};
+
+const S = {lang:"hans", v:"a", text:"", seen:[], hist:[], fb:[], out:null, parse:null, busy:false};
+try{const l=localStorage.getItem("qlcj-lang"); if(UI[l]) S.lang=l; else throw 0}catch(_){const n=(navigator.language||"").toLowerCase(); S.lang=n.startsWith("zh")?(/tw|hk|mo|hant/.test(n)?"hant":"hans"):"en"}
+const VS = ["a","b","c"];
+const $ = id=>document.getElementById(id);
+const esc = s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const u = ()=>UI[S.lang];
+const tl = t=>S.lang==="en"?(TAG_EN[t]||t):S.lang==="hant"?(TH[t]||t):t;
+
+/* ---------- matcher (stand-in for LLM extraction + vector search + rerank) ---------- */
+function parse(text){
+  const t=text.toLowerCase(), hit=(ws)=>ws.find(w=>t.includes(w.toLowerCase()));
+  const crisis=!!hit(KW.crisis);
+  const tags={}, emos={};
+  for(const [k,ws] of Object.entries(KW.tags)){const h=hit(ws); if(h) tags[k]=h}
+  for(const [k,ws] of Object.entries(KW.emotions)){const h=hit(ws); if(h) emos[k]=h}
+  const all=[...Object.keys(tags),...Object.keys(emos)];
+  const up=all.filter(x=>POS.has(x)).length, down=all.length-up;
+  const mood=up>down?"up":down>0?"down":"unknown";
+  let tone="慰藉";
+  if(mood==="up") tone="同喜";
+  else if(emos["不甘"]||emos["豪情"]||/振作|加油|怎么办|不服|keep going|what do i do/i.test(text)) tone="激励";
+  else if(emos["释然"]) tone="释然";
+  return {crisis,mood,tone,tags,emos};
+}
+function rank(p,exclude){
+  return E.filter(e=>!exclude.includes(e.id)).map(e=>{
+    const st=e.st.filter(x=>p.tags[x]), et=e.et.filter(x=>p.emos[x]);
+    let s=st.length*3+et.length*1.5+(e.tone===p.tone?1:0);
+    if(p.mood==="up"&&e.tone!=="同喜"&&!st.some(x=>POS.has(x))) s-=2;
+    if(p.mood==="down"&&e.tone==="同喜") s-=4;
+    return {e,s,st,et};
+  }).filter(r=>r.s>1).sort((a,b)=>b.s-a.s);
+}
+function resonance(r){
+  const a=r.e.a[S.lang];
+  if(r.st.length){const t=tl(r.st[0]); return POS.has(r.st[0])?u().tplUp(a,t):u().tplTag(a,t)}
+  if(r.et.length) return u().tplEmo(a,tl(r.et[0]));
+  return "";
+}
+function run(more){
+  const text=S.text.trim();
+  if(!more){S.seen=[];S.hist=[]}
+  if(text.length<6){S.out={kind:"short"};S.parse=null;return}
+  const p=parse(text); S.parse=p;
+  if(p.crisis){S.out={kind:"crisis"};return}
+  if(!Object.keys(p.tags).length&&!Object.keys(p.emos).length){S.out={kind:"none"};return}
+  const all=rank(p,S.seen);
+  if(!all.length){S.out={kind:more?"done":"none"};return}
+  const top=all.slice(0,1); S.seen.push(top[0].e.id);
+  S.out={kind:"cards",cards:top,cand:all.slice(0,8)}; S.hist.push(top[0]);
+}
+
+/* ---------- shared renderers ---------- */
+function stars(n,w,h){let s="",x=7;for(let i=0;i<n;i++){x=(x*9301+49297)%233280;const a=x/233280;x=(x*9301+49297)%233280;const b=x/233280;s+=`<circle cx="${(a*w).toFixed(0)}" cy="${(b*h*.7).toFixed(0)}" r="${(b<.15?1.6:.9)}" fill="#fff" opacity="${(.35+a*.5).toFixed(2)}"/>`}return s}
+function sky(mx,my,r){
+  return `<svg class="sky" viewBox="0 0 1200 500" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b1d"/><stop offset="1" stop-color="#25315c"/></linearGradient>
+  <radialGradient id="mg" cx=".42" cy=".4" r=".7"><stop offset="0" stop-color="#fffaf0"/><stop offset=".65" stop-color="#efe6c8"/><stop offset="1" stop-color="#d6caa4"/></radialGradient></defs>
+  <rect width="1200" height="500" fill="url(#g)"/>${stars(70,1200,500)}
+  <g class="moon"><circle cx="${mx}" cy="${my}" r="${r*2.2}" fill="#f4efdc" opacity=".06"/><circle cx="${mx}" cy="${my}" r="${r*1.45}" fill="#f4efdc" opacity=".08"/><circle cx="${mx}" cy="${my}" r="${r}" fill="url(#mg)"/>
+  <circle cx="${mx-r*.3}" cy="${my-r*.15}" r="${r*.16}" fill="#d9ceaa" opacity=".55"/><circle cx="${mx+r*.25}" cy="${my+r*.3}" r="${r*.11}" fill="#d9ceaa" opacity=".5"/><circle cx="${mx+r*.35}" cy="${my-r*.35}" r="${r*.07}" fill="#d9ceaa" opacity=".45"/></g>
+  <path d="M0 360 C150 300 260 330 380 290 C500 250 600 320 720 300 C860 275 980 230 1200 300 V500 H0Z" fill="#2b3762" opacity=".9"/>
+  <path d="M0 410 C120 370 240 390 360 360 C480 330 560 380 700 370 C820 360 900 330 1040 350 C1110 360 1160 350 1200 345 V500 H0Z" fill="#18214a"/>
+  <path d="M0 450 C200 420 330 445 520 430 C700 415 840 450 1000 435 C1100 428 1160 440 1200 436 V500 H0Z" fill="#0b1026"/>
+  </svg>`;
+}
+function quoteParts(e){
+  const L=S.lang, main=e.q[L]; let sec="";
+  if(e.orig&&!(L==="en"&&e.ol==="en")) sec=e.orig;
+  else if(L==="en"&&!e.orig) sec=e.q.hant;
+  return {main,sec};
+}
+const tagsHtml=r=>`<div class="tags">${[...new Set([...r.e.st,...r.e.et])].slice(0,4).map(t=>`<span>${esc(tl(t))}</span>`).join("")}</div>`;
+const acts=(id,light)=>`<div class="acts"><button data-act="share" data-id="${esc(id)}">${esc(u().share)}</button><button data-act="wrong" data-id="${esc(id)}">${esc(u().wrong)}</button></div>`;
+const byline=e=>`${esc(e.a[S.lang])} · ${esc(e.w[S.lang])} · ${esc(e.y)}`;
+const PUNCT=/[。，；！？、…!?.,;]+$/;
+function hl(ctx,q){
+  for(const k of [q,q.replace(PUNCT,"")]){const i=k?ctx.indexOf(k):-1; if(i>=0) return esc(ctx.slice(0,i))+"<mark>"+esc(k)+"</mark>"+esc(ctx.slice(i+k.length))}
+  return esc(ctx);
+}
+function context(e){
+  const L=S.lang;
+  if(e.ctx[L]) return {label:u().ctx,html:hl(e.ctx[L],e.q[L])};
+  if(L==="en"&&e.ctxo) return {label:u().ctxOrig,html:hl(e.ctxo,e.orig)};
+  if(L==="en"&&e.ctx.hant) return {label:u().ctxOrig,html:hl(e.ctx.hant,e.q.hant)};
+  return null;
+}
+function body(r,{big=false}={}){
+  const e=r.e,{main,sec}=quoteParts(e),c=context(e);
+  return `<div class="q">${esc(main)}</div>${sec?`<div class="orig">${esc(sec)}</div>`:""}
+  <div class="meta" style="margin-top:10px">${byline(e)}</div>
+  ${c?`<div class="lab">${esc(c.label)}</div><div class="ctx">${c.html}</div>`:""}
+  <div class="lab">${esc(u().sit)}</div><div>${esc(e.sit[S.lang])}</div>
+  <div class="res"><div class="lab" style="margin-top:0">${esc(u().res)}</div>${esc(resonance(r))}</div>
+  ${tagsHtml(r)}<div class="src">${esc(e.src)}</div>${acts(e.id)}`;
+}
+function special(){
+  const o=S.out; if(!o) return "";
+  if(o.kind==="crisis") return `<section class="crisis" role="alert"><h3>${esc(u().ctitle)}</h3><p>${esc(u().cbody)}</p><ul>${u().hot.map(([r,n])=>`<li><b>${esc(r)}</b>：${esc(n)}</li>`).join("")}</ul><p class="note">${esc(u().chk)}</p></section>`;
+  if(o.kind==="short") return `<p class="empty">${esc(u().more)}</p>`;
+  if(o.kind==="none") return `<p class="empty">${esc(u().none)}</p>`;
+  if(o.kind==="done") return `<p class="empty">${esc(u().done)}</p>`;
+  return "";
+}
+const chips=()=>`<div class="chips"><span>${esc(u().try)}</span>${u().ex.map((x,i)=>`<button data-act="ex" data-i="${i}">${esc(x)}</button>`).join("")}</div>`;
+const againBtn=()=>S.out?.kind==="cards"?`<div class="row" style="justify-content:center;margin-top:20px"><button data-act="again">${esc(u().again)}</button></div>`:"";
+
+/* ---------- Variant A: moonlit letter — single column, one hero card, two smaller below ---------- */
+function VA(){
+  const o=S.out, c=o?.kind==="cards"?o.cards:[];
+  return `<section class="A-hero${S.busy||o?" rise":""}">${sky(600,330,70)}<h1>${esc(u().title)}</h1><p>${esc(u().sub)}</p></section>
+  <div class="A-body"><form id="f"><label for="t" class="note" style="display:block;margin-bottom:6px">${esc(u().ph.split("？")[0].split("?")[0])}${S.lang==="en"?"?":"？"}</label>
+  <textarea id="t" maxlength="600" placeholder="${esc(u().ph)}">${esc(S.text)}</textarea>
+  <div class="row" style="justify-content:space-between;margin-top:10px"><span class="note" id="cnt">${S.text.length}/600</span><button class="go" type="submit">${esc(S.busy?u().rising:u().go)}</button></div></form>
+  ${o?"":chips()}
+  ${S.busy?"":special()}
+  ${!S.busy&&c[0]?`<article class="A-main">${body(c[0],{big:true})}</article>`:""}
+  ${S.busy?"":againBtn()}</div>`;
+}
+
+/* ---------- Variant B: letters — a conversation; each match arrives as a letter from the author ---------- */
+function VB(){
+  const o=S.out;
+  const log=[];
+  if(S.asked) log.push(`<div class="B-me">${esc(S.asked)}</div>`);
+  if(S.busy) log.push(`<div class="B-sys">${esc(u().rising)}</div>`);
+  else { S.hist.forEach(r=>log.push(`<div class="B-reply"><div class="seal" aria-hidden="true">${esc([...r.e.a[S.lang]][0])}</div><div class="B-letter"><div class="meta" style="margin-bottom:6px">${esc(u().from)} · ${esc(r.e.a[S.lang])}</div>${body(r)}</div></div>`));
+  if(o&&o.kind!=="cards") log.push(special()); }
+  if(!S.asked&&!o&&!S.busy) log.push(`<div class="B-sys" style="text-align:center;max-width:460px">${esc(u().sub)}</div>${chips()}`);
+  return `<div class="B-wrap"><section class="B-strip${S.busy||o?" rise":""}">${sky(1020,300,48)}<h1>${esc(u().title)}</h1></section>
+  <div class="B-log" aria-live="polite">${log.join("")}${S.busy?"":againBtn()}</div>
+  <form id="f" class="B-compose"><div><textarea id="t" maxlength="600" placeholder="${esc(u().ph)}" aria-label="${esc(u().ph)}">${esc(S.asked?"":S.text)}</textarea><button class="go" type="submit">${esc(u().go)}</button></div></form></div>`;
+}
+
+/* ---------- Variant C: hand scroll — slim input over the sky, results as a sideways scroll with vertical calligraphy ---------- */
+function VC(){
+  const o=S.out, c=o?.kind==="cards"?o.cards:[];
+  const vert=S.lang!=="en";
+  const panel=r=>{const e=r.e,{main,sec}=quoteParts(e);
+    return `<article class="C-panel"><div class="C-side"><div class="meta">${byline(e)}</div>
+    ${vert?"":`<div class="C-h" style="margin-top:12px"><div class="q">${esc(main)}</div></div>`}
+    ${sec?`<div class="orig">${esc(sec)}</div>`:""}
+    <div class="lab">${esc(u().sit)}</div><div>${esc(e.sit[S.lang])}</div>
+    <div class="res"><div class="lab" style="margin-top:0">${esc(u().res)}</div>${esc(resonance(r))}</div>${tagsHtml(r)}<div class="src">${esc(e.src)}</div>${acts(e.id)}</div>
+    ${vert?`<div class="q C-v">${esc(main)}</div>`:""}<div class="seal" aria-hidden="true">${esc([...e.a[S.lang]][0])}</div></article>`};
+  return `<section class="C-head${S.busy||o?" rise":""}">${sky(980,250,58)}<div class="C-hero-text"><h1>${esc(u().title)}</h1><p>${esc(u().sub)}</p></div>
+  <form id="f" class="C-form"><textarea id="t" maxlength="600" placeholder="${esc(u().ph)}" aria-label="${esc(u().ph)}">${esc(S.text)}</textarea><button class="go" type="submit">${esc(S.busy?u().rising:u().go)}</button></form></section>
+  <div class="C-body">${o?"":chips()}${S.busy?"":special()}</div>
+  ${!S.busy&&c.length?`<div class="C-scroll" id="cs">${S.hist.map(panel).join("")}</div><div class="C-nav"><button data-act="cprev" aria-label="Previous">‹</button><button data-act="again">${esc(u().again)}</button><button data-act="cnext" aria-label="Next">›</button></div>`:""}`;
+}
+
+/* ---------- wiring ---------- */
+const R={a:VA,b:VB,c:VC};
+function render(){
+  document.documentElement.lang=S.lang==="hans"?"zh-Hans":S.lang==="hant"?"zh-Hant":"en";
+  $("brand").textContent=u().brand;
+  $("langs").innerHTML=[["hans","简"],["hant","繁"],["en","EN"]].map(([k,l])=>`<button data-lang="${k}" aria-pressed="${S.lang===k}">${l}</button>`).join("");
+  $("app").innerHTML=R[S.v]();
+  $("foot").textContent=u().foot;
+  $("vlabel").textContent=`${S.v.toUpperCase()} · ${u().V[S.v]}`;
+  $("dbgsum").textContent=u().dbg;
+  const p=S.parse, o=S.out;
+  $("dbgout").textContent=!p?"—":JSON.stringify({crisis:p.crisis,mood:p.mood,tone:p.tone,tags:p.tags,emotions:p.emos,
+    candidates:(o?.cand||[]).map(r=>`${r.s.toFixed(1)}  ${r.e.id}  [${[...r.st,...r.et].join(",")}] ${r.e.tone}`),
+    seen:S.seen,feedback_records:S.fb,note:"原型：关键词匹配代替 LLM 处境提炼 + 向量检索 + 重排"},null,2);
+  const t=$("t"); if(t){t.addEventListener("input",()=>{S.text=t.value;const c=$("cnt");if(c)c.textContent=`${t.value.length}/600`})}
+  const f=$("f"); if(f) f.addEventListener("submit",ev=>{ev.preventDefault();submit()});
+}
+function submit(){
+  S.text=$("t").value; S.asked=S.text.trim(); S.busy=true; S.out=null; render();
+  const ms=matchMedia("(prefers-reduced-motion: reduce)").matches?50:1400;
+  setTimeout(()=>{run(false);S.busy=false;render();},ms);
+}
+function toast(m){const el=$("toast");el.textContent=m;el.style.display="block";clearTimeout(toast.h);toast.h=setTimeout(()=>el.style.display="none",1800)}
+function openM(html){$("mbody").innerHTML=html;$("modal").classList.add("on");$("mbody").querySelector("button")?.focus()}
+const closeM=()=>$("modal").classList.remove("on");
+function share(id){
+  const e=E.find(x=>x.id===id),{main}=quoteParts(e);
+  openM(`<div class="share"><div class="m"></div><div style="margin-top:80px"><div class="q">${esc(main)}</div><div class="meta" style="margin-top:12px">${byline(e)}</div></div><div class="note">${esc(e.sit[S.lang])}</div><footer><span>${esc(u().brand)}</span><span>qianli.example</span></footer></div>
+  <p class="note" style="text-align:center">${esc(u().shareNote)}</p><div class="row" style="justify-content:center"><button data-act="close">${esc(u().close)}</button></div>`);
+}
+function feedback(id){
+  openM(`<div class="crisis" style="border-color:var(--line)"><h3>${esc(u().fbT)}</h3>
+  <div class="row" style="margin:12px 0">${u().fbR.map(([k,l])=>`<button data-act="fbsend" data-id="${esc(id)}" data-r="${k}">${esc(l)}</button>`).join("")}</div>
+  <label class="note" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="fbtext" style="width:20px;height:20px;margin-top:2px"> <span>${esc(u().fbC)}</span></label>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button data-act="close">${esc(u().close)}</button></div></div>`);
+}
+function sendFb(id,reason){
+  const p=S.parse||{}, withText=$("fbtext")?.checked;
+  const rec={entry_id:id,reason,locale:S.lang,variant:S.v,extracted:{mood:p.mood,tone:p.tone,tags:Object.keys(p.tags||{}),emotions:Object.keys(p.emos||{})},rank:S.seen.indexOf(id)+1,confession:withText?S.text.slice(0,600):null,at:new Date().toISOString()};
+  S.fb.push(rec); closeM(); toast(u().toast);
+  if(reason!=="source"){run(true)} render(); $("dbg").open=true;
+}
+document.addEventListener("click",ev=>{
+  const b=ev.target.closest("button"); if(!b) return;
+  if(b.dataset.lang){S.lang=b.dataset.lang;try{localStorage.setItem("qlcj-lang",S.lang)}catch(_){};render();return}
+  const a=b.dataset.act;
+  if(a==="ex"){S.text=u().ex[+b.dataset.i];render();$("t").value=S.text;submit()}
+  else if(a==="again"){run(true);render()}
+  else if(a==="wrong") feedback(b.dataset.id);
+  else if(a==="fbsend") sendFb(b.dataset.id,b.dataset.r);
+  else if(a==="close") closeM();
+  else if(a==="share") share(b.dataset.id);
+  else if(a==="cprev"||a==="cnext"){const cs=$("cs");cs.scrollBy({left:(a==="cnext"?1:-1)*cs.clientWidth*.8,behavior:"smooth"})}
+});
+$("modal").addEventListener("click",ev=>{if(ev.target.id==="modal")$("modal").classList.remove("on")});
+function setV(v){S.v=v;if(location.hash!=="#"+v)location.hash=v;render()}
+const step=d=>setV(VS[(VS.indexOf(S.v)+d+VS.length)%VS.length]);
+$("prev").addEventListener("click",()=>step(-1));
+$("next").addEventListener("click",()=>step(1));
+document.addEventListener("keydown",ev=>{
+  if(ev.key==="Escape") $("modal").classList.remove("on");
+  if(ev.target.closest("input,textarea,[contenteditable]")) return;
+  if(ev.key==="ArrowLeft") step(-1); else if(ev.key==="ArrowRight") step(1);
+});
+addEventListener("hashchange",()=>{const h=location.hash.slice(1);if(VS.includes(h)&&h!==S.v){S.v=h;render()}});
+const h0=location.hash.slice(1); if(VS.includes(h0)) S.v=h0;
+render();
+}
+</script>
+</body>
+</html>
