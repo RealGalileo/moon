@@ -10,7 +10,7 @@
 
 ```sh
 pnpm install
-vercel link && vercel env pull .env.local   # 拉取数据库的环境变量
+vercel link && vercel env pull .env.local   # 拉取数据库和 Cloudflare 向量服务的环境变量
 pnpm db:migrate && pnpm content:import      # 建表并导入名言库
 pnpm dev
 ```

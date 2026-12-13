@@ -27,10 +27,10 @@ async function main() {
   }
 
   const { connect } = await import("../lib/db/client");
-  const { localEmbedder } = await import("../lib/catalog/embedder");
+  const { cloudflareEmbedder } = await import("../lib/catalog/embedder");
   const { db, close } = connect();
   try {
-    const report = await importCatalog(source, { db, embedder: localEmbedder });
+    const report = await importCatalog(source, { db, embedder: cloudflareEmbedder() });
     console.log(formatReport(report, { dryRun }));
     return report.ok;
   } finally {

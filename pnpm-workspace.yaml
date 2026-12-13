@@ -3,5 +3,3 @@ packages:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
-  - onnxruntime-node
-  - protobufjs
