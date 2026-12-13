@@ -1,0 +1,240 @@
+/* A「月下信笺」布局：夜空和月亮、输入框、一张主卡片。原型见 prototype/qianli-ui 分支。 */
+
+.hero {
+  position: relative;
+  height: clamp(260px, 44vh, 440px);
+}
+
+.hero h1 {
+  position: absolute;
+  inset: auto 0 22% 0;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(36px, 6vw, 52px);
+  line-height: 1.05;
+  letter-spacing: 0.18em;
+  color: var(--moon);
+  font-weight: 600;
+}
+
+.hero > p {
+  position: absolute;
+  inset: auto 16px 8% 16px;
+  margin: 0;
+  text-align: center;
+  color: var(--mute);
+}
+
+.sky {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.moon {
+  transition: transform 2.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.rise .moon {
+  transform: translateY(-120px);
+}
+
+.body {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 20px max(4vw, 16px);
+}
+
+.note {
+  display: block;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+label.note {
+  margin-bottom: 6px;
+}
+
+.textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: 14px 16px;
+  font: inherit;
+  font-size: 17px;
+  line-height: 1.7;
+  color: inherit;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  resize: vertical;
+}
+
+.textarea::placeholder {
+  color: #7c829a;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.body button {
+  min-height: 44px;
+  padding: 0 18px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.body button:hover {
+  border-color: var(--mute);
+}
+
+.body .go {
+  padding: 0 28px;
+  font-weight: 600;
+  color: #141830;
+  background: var(--moon);
+  border-color: var(--moon);
+}
+
+.body .go:hover:not(:disabled) {
+  background: #fff;
+}
+
+.body .go:disabled {
+  cursor: progress;
+  opacity: 0.85;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.body .chips button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+  color: var(--mute);
+}
+
+.card {
+  margin-top: 28px;
+  padding: clamp(20px, 4vw, 36px);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+
+.card p {
+  margin: 0;
+}
+
+.quote {
+  font-size: clamp(24px, 3.6vw, 32px);
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--moon);
+}
+
+.original {
+  font-size: clamp(20px, 3vw, 26px);
+  line-height: 1.5;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--moon);
+}
+
+.translation {
+  margin-top: 8px !important;
+  font-size: 18px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+
+.meta {
+  margin-top: 10px !important;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.label {
+  margin: 18px 0 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--mute);
+}
+
+.context {
+  white-space: pre-line;
+  color: var(--mute);
+  line-height: 1.9;
+}
+
+.context mark {
+  background: none;
+  color: var(--moon);
+  font-weight: 600;
+}
+
+.resonance {
+  margin-top: 14px;
+  padding-left: 12px;
+  border-left: 2px solid var(--seal);
+}
+
+.resonance .label {
+  margin-top: 0;
+}
+
+.source {
+  margin-top: 14px !important;
+  font-size: 13px;
+  color: #7c829a;
+}
+
+.empty {
+  padding: 16px 0;
+  color: var(--mute);
+}
+
+.crisis {
+  margin-top: 28px;
+  padding: 22px;
+  background: #1c2244;
+  border: 1px solid var(--moon);
+  border-radius: 18px;
+}
+
+.crisis h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: var(--moon);
+}
+
+.foot {
+  max-width: 760px;
+  margin: 40px auto 0;
+  padding: 0 16px 40px;
+  text-align: center;
+  font-size: 13px;
+  color: #7c829a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moon {
+    transition: none;
+  }
+}

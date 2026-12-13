@@ -1,44 +1,34 @@
 :root {
-  --night: #0d1424;
-  --ink: #e9e4d4;
-  --muted: #9aa3b5;
+  color-scheme: dark;
+  --sky: #0b1026;
+  --ink: #e8e6df;
+  --mute: #a3a8ba;
+  --moon: #f4efdc;
+  --seal: #c8452c;
+  --line: #2b3458;
+  --card: #141b38;
+  --serif: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
 }
 
 * {
   box-sizing: border-box;
+  min-width: 0;
 }
 
 html,
 body {
   margin: 0;
+}
+
+body {
   min-height: 100dvh;
-  background: radial-gradient(ellipse at 50% 0%, #1d2a48 0%, var(--night) 70%);
+  background: var(--sky);
   color: var(--ink);
-  font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", serif;
+  font: 16px/1.6 var(--serif);
+  overflow-x: clip;
 }
 
-.placeholder {
-  min-height: 100dvh;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  padding: 2rem;
-}
-
-.placeholder h1 {
-  font-size: clamp(2rem, 6vw, 3.5rem);
-  letter-spacing: 0.3em;
-  font-weight: 400;
-  margin: 0 0 1rem;
-}
-
-.placeholder p {
-  color: var(--muted);
-  margin: 0.25rem 0;
-}
-
-.placeholder .soon {
-  margin-top: 2rem;
-  font-size: 0.85rem;
-  letter-spacing: 0.2em;
+:focus-visible {
+  outline: 2px solid var(--moon);
+  outline-offset: 2px;
 }
