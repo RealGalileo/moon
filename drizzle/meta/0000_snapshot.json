@@ -1,0 +1,561 @@
+{
+  "id": "57cf505e-5f4b-4c97-b590-71e6b30ff819",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.feedback": {
+      "name": "feedback",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "feedback_id_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "2147483647",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "quote_id": {
+          "name": "quote_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "consent": {
+          "name": "consent",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "user_text": {
+          "name": "user_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "locale": {
+          "name": "locale",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "feedback_quote_idx": {
+          "name": "feedback_quote_idx",
+          "columns": [
+            {
+              "expression": "quote_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "feedback_quote_id_quotes_id_fk": {
+          "name": "feedback_quote_id_quotes_id_fk",
+          "tableFrom": "feedback",
+          "tableTo": "quotes",
+          "columnsFrom": [
+            "quote_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "feedback_text_needs_consent": {
+          "name": "feedback_text_needs_consent",
+          "value": "\"feedback\".\"user_text\" is null or \"feedback\".\"consent\""
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.quotes": {
+      "name": "quotes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_original": {
+          "name": "quote_original",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "original_lang": {
+          "name": "original_lang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_zh_hans": {
+          "name": "quote_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_zh_hant": {
+          "name": "quote_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_en": {
+          "name": "quote_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_original": {
+          "name": "context_original",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_zh_hans": {
+          "name": "context_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_zh_hant": {
+          "name": "context_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_en": {
+          "name": "context_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_reviewed_at": {
+          "name": "context_reviewed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_zh_hans": {
+          "name": "author_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_zh_hant": {
+          "name": "author_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_en": {
+          "name": "author_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_zh_hans": {
+          "name": "work_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_zh_hant": {
+          "name": "work_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_en": {
+          "name": "work_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "year": {
+          "name": "year",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "translation_source": {
+          "name": "translation_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_zh_hans": {
+          "name": "situation_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_zh_hant": {
+          "name": "situation_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_en": {
+          "name": "situation_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_tags": {
+          "name": "situation_tags",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "emotion_tags": {
+          "name": "emotion_tags",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "tone": {
+          "name": "tone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "embedding": {
+          "name": "embedding",
+          "type": "vector(1024)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "embedding_key": {
+          "name": "embedding_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "imported_at": {
+          "name": "imported_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "quotes_status_idx": {
+          "name": "quotes_status_idx",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "quotes_embedding_idx": {
+          "name": "quotes_embedding_idx",
+          "columns": [
+            {
+              "expression": "embedding",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "vector_cosine_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "hnsw",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {
+    "public.live_quotes": {
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_original": {
+          "name": "quote_original",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "original_lang": {
+          "name": "original_lang",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_zh_hans": {
+          "name": "quote_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_zh_hant": {
+          "name": "quote_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "quote_en": {
+          "name": "quote_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_original": {
+          "name": "context_original",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_zh_hans": {
+          "name": "context_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_zh_hant": {
+          "name": "context_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_en": {
+          "name": "context_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "context_reviewed_at": {
+          "name": "context_reviewed_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_zh_hans": {
+          "name": "author_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_zh_hant": {
+          "name": "author_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "author_en": {
+          "name": "author_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_zh_hans": {
+          "name": "work_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_zh_hant": {
+          "name": "work_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "work_en": {
+          "name": "work_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "year": {
+          "name": "year",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "translation_source": {
+          "name": "translation_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_zh_hans": {
+          "name": "situation_zh_hans",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_zh_hant": {
+          "name": "situation_zh_hant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_en": {
+          "name": "situation_en",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "situation_tags": {
+          "name": "situation_tags",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "emotion_tags": {
+          "name": "emotion_tags",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::text[]"
+        },
+        "tone": {
+          "name": "tone",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "embedding": {
+          "name": "embedding",
+          "type": "vector(1024)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "embedding_key": {
+          "name": "embedding_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "imported_at": {
+          "name": "imported_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "definition": "select \"id\", \"status\", \"reviewed_at\", \"quote_original\", \"original_lang\", \"quote_zh_hans\", \"quote_zh_hant\", \"quote_en\", \"context_original\", \"context_zh_hans\", \"context_zh_hant\", \"context_en\", \"context_reviewed_at\", \"author_zh_hans\", \"author_zh_hant\", \"author_en\", \"work_zh_hans\", \"work_zh_hant\", \"work_en\", \"year\", \"source\", \"translation_source\", \"situation_zh_hans\", \"situation_zh_hant\", \"situation_en\", \"situation_tags\", \"emotion_tags\", \"tone\", \"embedding\", \"embedding_key\", \"imported_at\" from \"quotes\" where \"quotes\".\"status\" = 'reviewed' and \"quotes\".\"embedding\" is not null",
+      "name": "live_quotes",
+      "schema": "public",
+      "isExisting": false,
+      "materialized": false
+    }
+  },
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}
