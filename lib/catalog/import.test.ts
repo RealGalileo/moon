@@ -197,6 +197,16 @@ describe("名言库导入", () => {
     expect(embedder.calls.flat()).toHaveLength(2);
   });
 
+  it("没重算向量的条目保留原来的向量", async () => {
+    await run(csv(entry({ id: "a" })));
+    const [before] = await allRows();
+    await run(csv(entry({ id: "a", year: "1083" })));
+    const [after] = await allRows();
+    expect(after.year).toBe("1083");
+    expect(after.embedding).toEqual(before.embedding);
+    expect(after.embedding).not.toBeNull();
+  });
+
   it("只有已审核的条目能被检索到，草稿和已下线的不行", async () => {
     await run(csv(entry({ id: "live" }), entry({ id: "draft", status: "draft" }), entry({ id: "gone", status: "retired" })));
     const hits = await nearestLiveQuotes(db, someVector(), { limit: 10 });

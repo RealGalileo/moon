@@ -41,7 +41,7 @@ CREATE TABLE "quotes" (
 	"situation_tags" text[] DEFAULT '{}'::text[] NOT NULL,
 	"emotion_tags" text[] DEFAULT '{}'::text[] NOT NULL,
 	"tone" text,
-	"embedding" vector(1536),
+	"embedding" vector(1024),
 	"embedding_key" text,
 	"imported_at" timestamp with time zone DEFAULT now() NOT NULL
 );

@@ -11,7 +11,7 @@ import {
   vector,
 } from "drizzle-orm/pg-core";
 
-export const EMBEDDING_DIMENSIONS = 1536;
+export const EMBEDDING_DIMENSIONS = 1024;
 
 /**
  * 名言条目。一行对应 content/quotes.csv 的一行，以 `id` 为准做 upsert。

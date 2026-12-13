@@ -1,13 +1,16 @@
 /**
  * 名言库导入：pnpm content:import
  * 只校验不写入：pnpm content:validate（CI 用）
+ * 指定其他 CSV：pnpm content:import --csv path/to/quotes.csv
  */
 import { readFileSync } from "node:fs";
 import { formatReport, importCatalog, validateCatalog } from "../lib/catalog/import";
 
 const dryRun = process.argv.includes("--dry-run");
+const csvFlag = process.argv.indexOf("--csv");
+const csvPath = csvFlag !== -1 ? process.argv[csvFlag + 1] : "content/quotes.csv";
 const source = {
-  csv: readFileSync("content/quotes.csv", "utf8"),
+  csv: readFileSync(csvPath, "utf8"),
   tagsMarkdown: readFileSync("content/tags.md", "utf8"),
 };
 
@@ -24,10 +27,10 @@ async function main() {
   }
 
   const { connect } = await import("../lib/db/client");
-  const { gatewayEmbedder } = await import("../lib/catalog/embedder");
+  const { localEmbedder } = await import("../lib/catalog/embedder");
   const { db, close } = connect();
   try {
-    const report = await importCatalog(source, { db, embedder: gatewayEmbedder });
+    const report = await importCatalog(source, { db, embedder: localEmbedder });
     console.log(formatReport(report, { dryRun }));
     return report.ok;
   } finally {

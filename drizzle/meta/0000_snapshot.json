@@ -1,5 +1,5 @@
 {
-  "id": "6c93ad2c-0dc0-495f-82f5-6fed39078b60",
+  "id": "57cf505e-5f4b-4c97-b590-71e6b30ff819",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -289,7 +289,7 @@
         },
         "embedding": {
           "name": "embedding",
-          "type": "vector(1536)",
+          "type": "vector(1024)",
           "primaryKey": false,
           "notNull": false
         },
@@ -528,7 +528,7 @@
         },
         "embedding": {
           "name": "embedding",
-          "type": "vector(1536)",
+          "type": "vector(1024)",
           "primaryKey": false,
           "notNull": false
         },

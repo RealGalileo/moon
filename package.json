@@ -15,8 +15,8 @@
     "vercel-build": "tsx --env-file-if-exists=.env.local scripts/vercel-build.ts && next build"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@neondatabase/serverless": "^1.2.2",
-    "ai": "^7.1.5",
     "csv-parse": "^7.0.3",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.1",

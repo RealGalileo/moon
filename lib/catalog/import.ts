@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { inArray, sql } from "drizzle-orm";
+import { getTableColumns, inArray, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { quotes, type QuoteRow } from "../db/schema";
 import { parseCatalog, type CatalogEntry, type CatalogError, type Status } from "./parse";
@@ -89,17 +89,22 @@ export async function importCatalog(
   const ids = new Set(report.entries.map((e) => e.id));
   const retiredMissing = [...existing.keys()].filter((id) => !ids.has(id));
 
+  const rows = report.entries.map((entry) => {
+    const row = toRow(entry);
+    const emb = fresh.get(entry.id);
+    if (emb) {
+      row.embedding = emb.vector;
+      row.embeddingKey = emb.key;
+    }
+    return row;
+  });
+
   await db.transaction(async (tx) => {
-    for (const entry of report.entries) {
-      const row = toRow(entry);
-      const emb = fresh.get(entry.id);
-      if (emb) {
-        row.embedding = emb.vector;
-        row.embeddingKey = emb.key;
-      }
-      const update: Partial<QuoteRow> = { ...row };
-      delete update.id;
-      await tx.insert(quotes).values(row).onConflictDoUpdate({ target: quotes.id, set: update });
+    for (let i = 0; i < rows.length; i += BATCH_SIZE) {
+      await tx
+        .insert(quotes)
+        .values(rows.slice(i, i + BATCH_SIZE))
+        .onConflictDoUpdate({ target: quotes.id, set: UPSERT_SET });
     }
     if (retiredMissing.length > 0) {
       await tx
@@ -111,6 +116,23 @@ export async function importCatalog(
 
   return { ...report, written: report.entries.length, embedded: [...fresh.keys()], retiredMissing };
 }
+
+const BATCH_SIZE = 500;
+
+/**
+ * 冲突时的更新规则：除 id 外全部取新值；
+ * 但本次没重算向量的条目（新值为 null）保留数据库里原有的向量。
+ */
+const UPSERT_SET = Object.fromEntries(
+  Object.entries(getTableColumns(quotes))
+    .filter(([key]) => key !== "id")
+    .map(([key, col]) => [
+      key,
+      key === "embedding" || key === "embeddingKey"
+        ? sql`coalesce(excluded.${sql.identifier(col.name)}, ${col})`
+        : sql`excluded.${sql.identifier(col.name)}`,
+    ]),
+);
 
 /** 被向量化的文本：作者当时的处境（简体 + 英文，方便跨语言匹配）加处境标签。 */
 export function embeddingText(e: CatalogEntry): string {
