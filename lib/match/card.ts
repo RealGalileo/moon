@@ -14,7 +14,7 @@ export interface QuoteCard {
   year: string;
   /** 作者当时的处境。 */
   situation: string;
-  /** 共鸣点。这一版是通用模板句，#5 换成 AI 生成。 */
+  /** 共鸣点：AI 为这位用户写的一句话；重排失败时是通用模板句。 */
   resonance: string;
   source: string;
   /** 原文选段，名句在其中高亮。未核对或没有选段时为 null。 */
@@ -62,7 +62,7 @@ function contextFor(q: LiveQuote, locale: Locale) {
   return null;
 }
 
-export function toCard(q: LiveQuote, locale: Locale): QuoteCard {
+export function toCard(q: LiveQuote, locale: Locale, resonance?: string): QuoteCard {
   const lang = q.originalLang ?? "";
   const foreign = !CHINESE.has(lang) && lang !== LOCALE_LANG[locale] && q.quoteOriginal;
   const author = pick(q, "author", locale) ?? "";
@@ -74,7 +74,7 @@ export function toCard(q: LiveQuote, locale: Locale): QuoteCard {
     work: pick(q, "work", locale) ?? "",
     year: q.year ?? "",
     situation: pick(q, "situation", locale) ?? "",
-    resonance: RESONANCE[locale](author),
+    resonance: resonance ?? RESONANCE[locale](author),
     source: q.source ?? "",
     context: contextFor(q, locale),
   };

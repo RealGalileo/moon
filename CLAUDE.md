@@ -15,6 +15,6 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 ## 开发
 
 - Next.js 16（App Router）。API 可能和训练数据不同：写代码前先查 `node_modules/next/dist/docs/` 里的对应文档。
-- 常用命令：`pnpm dev`、`pnpm test`、`pnpm content:validate`（只校验名言库）、`pnpm content:import`（导入数据库，需要 `.env.local`）、`pnpm db:generate` / `pnpm db:migrate`。
+- 常用命令：`pnpm dev`、`pnpm test`、`pnpm content:validate`（只校验名言库）、`pnpm content:import`（导入数据库，需要 `.env.local`）、`pnpm db:generate` / `pnpm db:migrate`、`pnpm eval:match`（用真实服务跑匹配评测集，会消耗 Cloudflare 免费额度）。
 - 环境变量用 `vercel env pull .env.local` 拉取，不要手写进代码或提交。
 - 名言库的导入规则见 `docs/adr/0001-catalog-import-and-embeddings.md`，字段规则见 `content/README.md`。

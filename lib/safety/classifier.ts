@@ -1,6 +1,7 @@
+import { workersAiJson, type RunJson } from "../ai/workers-ai";
+
 /**
- * 危机分类：用 Cloudflare Workers AI 上的 Qwen 3.8 27B 做一次结构化分类。
- * 选型对比见 ADR 0002。
+ * 危机分类：一次结构化的 LLM 调用。选型对比见 ADR 0002。
  */
 
 /** crisis：显示援助资源；concern：照常匹配，但跳过涉及轻生的条目；none：照常匹配。 */
@@ -10,8 +11,8 @@ export interface CrisisClassifier {
   classify(text: string): Promise<SafetyLevel>;
 }
 
-export const CLASSIFIER_MODEL = "@cf/qwen/qwen3.8-27b";
 const TIMEOUT_MS = 8_000;
+const HEDGE_MS = 2_500;
 
 export const CLASSIFIER_PROMPT = `你是一个心理安全分类器。判断下面这段用户写下的文字，是否表现出写作者本人有自杀、自伤或轻生的念头。
 只输出 JSON：{"level": "crisis" | "concern" | "none"}
@@ -28,67 +29,20 @@ const SCHEMA = {
 
 const LEVELS = new Set<SafetyLevel>(["crisis", "concern", "none"]);
 
-interface Options {
-  accountId?: string;
-  apiToken?: string;
-  fetch?: typeof fetch;
-  timeoutMs?: number;
-}
-
-export function cloudflareClassifier({
-  accountId = process.env.CLOUDFLARE_ACCOUNT_ID,
-  apiToken = process.env.CLOUDFLARE_API_TOKEN,
-  fetch: doFetch = fetch,
-  timeoutMs = TIMEOUT_MS,
-}: Options = {}): CrisisClassifier {
+export function llmClassifier(runJson: RunJson = workersAiJson()): CrisisClassifier {
   return {
     async classify(text) {
-      if (!accountId || !apiToken) throw new Error("缺少 CLOUDFLARE_ACCOUNT_ID 或 CLOUDFLARE_API_TOKEN");
-      const res = await doFetch(
-        `https://api.cloudflare.com/client/v4/accounts/${accountId}/ai/run/${CLASSIFIER_MODEL}`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${apiToken}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            messages: [
-              { role: "system", content: CLASSIFIER_PROMPT },
-              { role: "user", content: text },
-            ],
-            response_format: { type: "json_schema", json_schema: SCHEMA },
-            max_tokens: 400,
-            temperature: 0,
-            // 关掉思考：快 10 倍、便宜 5 倍，30 句测试的准确率不变（见 ADR 0002）。
-            chat_template_kwargs: { enable_thinking: false },
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
-        },
-      );
-      const body = (await res.json().catch(() => null)) as {
-        success?: boolean;
-        errors?: { message: string }[];
-        result?: { response?: unknown; choices?: { message?: { content?: unknown } }[] };
-      } | null;
-      if (!res.ok || !body?.success) {
-        const detail = body?.errors?.map((e) => e.message).join("；") || res.statusText;
-        throw new Error(`危机分类服务出错（HTTP ${res.status}）：${detail}`);
-      }
-      // Qwen 返回 OpenAI 格式（choices），其他模型可能直接给 response。
-      const level = parseLevel(body.result?.choices?.[0]?.message?.content ?? body.result?.response);
-      if (!level) throw new Error("危机分类服务返回的格式不对");
-      return level;
+      const out = await runJson({
+        system: CLASSIFIER_PROMPT,
+        user: text,
+        schema: SCHEMA,
+        maxTokens: 50,
+        timeoutMs: TIMEOUT_MS,
+        hedgeAfterMs: HEDGE_MS,
+      });
+      const level = (out as { level?: unknown } | null)?.level;
+      if (!LEVELS.has(level as SafetyLevel)) throw new Error("危机分类服务返回的格式不对");
+      return level as SafetyLevel;
     },
   };
-}
-
-function parseLevel(response: unknown): SafetyLevel | null {
-  let value = response;
-  if (typeof value === "string") {
-    try {
-      value = JSON.parse(value.slice(value.indexOf("{"), value.lastIndexOf("}") + 1));
-    } catch {
-      return null;
-    }
-  }
-  const level = (value as { level?: unknown } | null)?.level;
-  return LEVELS.has(level as SafetyLevel) ? (level as SafetyLevel) : null;
 }
