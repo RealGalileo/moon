@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { QuoteCard } from "@/lib/match/card";
+import { REGIONS, type CrisisResources, type Region } from "@/lib/safety/regions";
 import { MAX_LENGTH, type MatchOutcome } from "@/lib/match/match";
 import { findQuote } from "./actions";
 import styles from "./page.module.css";
@@ -98,10 +99,7 @@ export function MoonLetter() {
         <div aria-live="polite">
           {outcome?.kind === "result" && <Card card={outcome.card} />}
           {outcome?.kind === "crisis" && (
-            <section className={styles.crisis} role="alert">
-              <h2>你愿意说出来，已经很勇敢了</h2>
-              <p>此刻比任何名言都重要的，是有人陪着你。请告诉一个你信任的人，或者联系当地的心理援助热线。</p>
-            </section>
+            <CrisisCard defaultRegion={outcome.region} resources={outcome.resources} />
           )}
           {outcome && MESSAGES[outcome.kind] && <p className={styles.empty}>{MESSAGES[outcome.kind]}</p>}
         </div>
@@ -144,5 +142,52 @@ function Card({ card }: { card: QuoteCard }) {
 
       <p className={styles.source}>出处：{card.source}</p>
     </article>
+  );
+}
+
+const REGION_NAMES: Record<Region, string> = {
+  cn: "中国大陆",
+  tw: "台湾",
+  hk: "香港",
+  intl: "海外",
+};
+
+/** 危机时显示的卡片：没有名言，只有温和的话和援助热线。地区可以切换。 */
+function CrisisCard({ defaultRegion, resources }: { defaultRegion: Region; resources: CrisisResources }) {
+  const [region, setRegion] = useState(defaultRegion);
+  const list = resources[region];
+  return (
+    <section className={styles.crisis} role="alert">
+      <h2>你愿意说出来，已经很勇敢了</h2>
+      <p>此刻比任何名言都重要的，是有人陪着你。请拨打下面的热线，或者告诉一个你信任的人。</p>
+      <div className={styles.regions} role="group" aria-label="选择你所在的地区">
+        {REGIONS.map((r) => (
+          <button key={r} type="button" aria-pressed={r === region} onClick={() => setRegion(r)}>
+            {REGION_NAMES[r]}
+          </button>
+        ))}
+      </div>
+      {list.length > 0 ? (
+        <ul className={styles.hotlines}>
+          {list.map((h) => (
+            <li key={`${h.name}-${h.phone ?? h.url}`}>
+              <span className={styles.hotlineName}>{h.name}</span>
+              {h.phone ? (
+                <a href={`tel:${h.phone.replace(/[^0-9+]/g, "")}`}>{h.phone}</a>
+              ) : (
+                h.url && (
+                  <a href={h.url} target="_blank" rel="noreferrer">
+                    查找热线
+                  </a>
+                )
+              )}
+              {h.hours && <span className={styles.note}>{h.hours}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className={styles.note}>如果你正处在危险中，请立刻拨打当地的急救电话，或者去最近的医院急诊。</p>
+      )}
+    </section>
   );
 }

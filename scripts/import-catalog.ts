@@ -5,6 +5,8 @@
  */
 import { readFileSync } from "node:fs";
 import { formatReport, importCatalog, validateCatalog } from "../lib/catalog/import";
+import { CRISIS_RESOURCES_PATH } from "../lib/safety/load";
+import { parseCrisisResources } from "../lib/safety/resources";
 
 const dryRun = process.argv.includes("--dry-run");
 const csvFlag = process.argv.indexOf("--csv");
@@ -14,7 +16,26 @@ const source = {
   tagsMarkdown: readFileSync("content/tags.md", "utf8"),
 };
 
+/** 危机援助资源表也在这里一起校验（CI 和每次导入都会跑）。 */
+function validateCrisisResources() {
+  const { rows, errors } = parseCrisisResources(readFileSync(CRISIS_RESOURCES_PATH, "utf8"));
+  if (errors.length === 0) {
+    const live = rows.filter((r) => r.verifiedAt).length;
+    console.log(`✓ 危机援助资源：${rows.length} 条，其中已核实 ${live} 条`);
+    return true;
+  }
+  console.log(`✗ 危机援助资源有 ${errors.length} 处错误：`);
+  for (const e of errors) {
+    console.log(`  第 ${e.line} 行 ${e.field}：${e.message}`);
+    if (process.env.GITHUB_ACTIONS) {
+      console.log(`::error file=${CRISIS_RESOURCES_PATH},line=${e.line},title=${e.field}::${e.message}`);
+    }
+  }
+  return false;
+}
+
 async function main() {
+  if (!validateCrisisResources()) return false;
   if (dryRun) {
     const report = validateCatalog(source);
     console.log(formatReport(report, { dryRun }));
