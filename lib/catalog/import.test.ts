@@ -13,7 +13,7 @@ import { nearestLiveQuotes } from "./search";
 const ROOT = join(__dirname, "../..");
 const TAGS = readFileSync(join(ROOT, "content/tags.md"), "utf8");
 const COLUMNS =
-  "id,status,reviewed_at,quote_original,original_lang,quote_zh_hans,quote_zh_hant,quote_en,context_original,context_zh_hans,context_zh_hant,context_en,context_reviewed_at,author_zh_hans,author_zh_hant,author_en,work_zh_hans,work_zh_hant,work_en,year,source,translation_source,situation_zh_hans,situation_zh_hant,situation_en,situation_tags,emotion_tags,tone,reviewer_notes".split(
+  "id,status,reviewed_at,quote_original,original_lang,quote_zh_hans,quote_zh_hant,quote_en,context_original,context_zh_hans,context_zh_hant,context_en,context_reviewed_at,author_zh_hans,author_zh_hant,author_en,work_zh_hans,work_zh_hant,work_en,year,source,translation_source,situation_zh_hans,situation_zh_hant,situation_en,situation_tags,emotion_tags,tone,reviewer_notes,crisis_exclude".split(
     ",",
   );
 
@@ -50,6 +50,7 @@ function entry(overrides: Row = {}): Row {
     emotion_tags: "释然",
     tone: "释然",
     reviewer_notes: "",
+    crisis_exclude: "",
     ...overrides,
   };
 }
@@ -164,6 +165,27 @@ describe("名言库校验", () => {
 
     const ok = validateCatalog({ csv: csv(entry()), tagsMarkdown: TAGS });
     expect(ok.errors).toEqual([]);
+  });
+});
+
+describe("crisis_exclude 列", () => {
+  it("只能留空或填 yes", () => {
+    const report = validateCatalog({ csv: csv(entry({ crisis_exclude: "是" })), tagsMarkdown: TAGS });
+    expect(report.errors).toEqual([expect.objectContaining({ line: 2, field: "crisis_exclude" })]);
+  });
+
+  it("没有这一列的老表格照样能通过", () => {
+    const old = csv(entry()).replace(/,"crisis_exclude"/, "").replace(/,""$/m, "");
+    expect(old).not.toContain("crisis_exclude");
+    expect(validateCatalog({ csv: old, tagsMarkdown: TAGS }).errors).toEqual([]);
+  });
+
+  it("疑似危机时检索跳过标了 yes 的条目，平时照常检索", async () => {
+    await run(csv(entry({ id: "a", crisis_exclude: "yes" }), entry({ id: "b" })));
+    const normal = await nearestLiveQuotes(db, someVector(), { limit: 10 });
+    expect(normal.map((h) => h.id).sort()).toEqual(["a", "b"]);
+    const careful = await nearestLiveQuotes(db, someVector(), { limit: 10, avoidCrisisExcluded: true });
+    expect(careful.map((h) => h.id)).toEqual(["b"]);
   });
 });
 

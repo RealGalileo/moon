@@ -37,6 +37,8 @@ export interface CatalogEntry {
   situationTags: string[];
   emotionTags: string[];
   tone: Tone | null;
+  /** 疑似危机时不参与匹配（例如涉及轻生、“忍辱偷生”的条目）。 */
+  crisisExclude: boolean;
 }
 
 export interface CatalogError {
@@ -82,6 +84,11 @@ const COLUMNS = [
   "tone",
   "reviewer_notes",
 ] as const;
+
+/** 可选列：表格里没有这一列时按空处理，方便老表格和其他分支合并。 */
+const OPTIONAL_COLUMNS = ["crisis_exclude"] as const;
+/** crisis_exclude 列的取值：填 yes 表示疑似危机时不推荐这一条。 */
+const CRISIS_EXCLUDE_YES = "yes";
 
 /** 标为 reviewed 时必须填写的字段。 */
 const REQUIRED_WHEN_REVIEWED = [
@@ -204,6 +211,11 @@ export function parseCatalog(csvText: string, vocab: TagVocabulary): ParsedCatal
       fail("tone", `必须是 ${TONES.join(" / ")} 之一，现在是“${tone}”`);
     }
 
+    const crisisExclude = v(OPTIONAL_COLUMNS[0]);
+    if (crisisExclude && crisisExclude !== CRISIS_EXCLUDE_YES) {
+      fail("crisis_exclude", `只能留空或填 ${CRISIS_EXCLUDE_YES}，现在是“${crisisExclude}”`);
+    }
+
     for (const [contextField, quoteField] of CONTEXT_PAIRS) {
       const context = v(contextField);
       if (!context) continue;
@@ -245,6 +257,7 @@ export function parseCatalog(csvText: string, vocab: TagVocabulary): ParsedCatal
       situationTags,
       emotionTags,
       tone: tone as Tone | null,
+      crisisExclude: crisisExclude === CRISIS_EXCLUDE_YES,
     });
   }
 

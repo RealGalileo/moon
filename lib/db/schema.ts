@@ -54,6 +54,8 @@ export const quotes = pgTable(
     situationTags: text("situation_tags").array().notNull().default(sql`'{}'::text[]`),
     emotionTags: text("emotion_tags").array().notNull().default(sql`'{}'::text[]`),
     tone: text("tone", { enum: ["慰藉", "激励", "释然", "同喜"] }),
+    // 疑似危机时不参与匹配。
+    crisisExclude: boolean("crisis_exclude").notNull().default(false),
 
     // 匹配用的向量。embeddingKey 是“向量模型 + 被向量化文本”的哈希，
     // 两者都没变就不重算。

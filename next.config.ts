@@ -7,6 +7,11 @@ const nextConfig: NextConfig = {
   agentRules: false,
   // 开发模式默认会把 Server Action 的参数打进终端，其中就有用户的心事。
   logging: { serverFunctions: false },
+  // 危机援助资源在运行时从表格读取，要一起打进函数包。
+  outputFileTracingIncludes: {
+    "/": ["./content/crisis-resources.csv"],
+    "/*": ["./content/crisis-resources.csv"],
+  },
 };
 
 export default nextConfig;

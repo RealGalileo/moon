@@ -174,6 +174,7 @@ function toRow(e: CatalogEntry): QuoteRow {
     situationTags: e.situationTags,
     emotionTags: e.emotionTags,
     tone: e.tone,
+    crisisExclude: e.crisisExclude,
     importedAt: sql`now()` as unknown as Date,
   };
 }
