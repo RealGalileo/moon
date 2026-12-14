@@ -36,6 +36,14 @@ export function MoonLetter() {
   const [seen, setSeen] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
 
+  /** 拿到一批结果：显示第一张，其余排队等“再换一位”，全部记为看过。 */
+  function show(result: MatchOutcome) {
+    setOutcome(result);
+    if (result.kind === "result") {
+      setSeen((s) => [...s, result.card.id, ...result.more.map((c) => c.id)]);
+    }
+  }
+
   function submit(value: string) {
     setOutcome(null);
     setAsked(value);
@@ -46,20 +54,20 @@ export function MoonLetter() {
         findQuote(value, []),
         new Promise((r) => setTimeout(r, reduced ? 0 : MIN_RISE_MS)),
       ]);
-      setOutcome(result);
-      if (result.kind === "result") setSeen([result.card.id]);
+      show(result);
     });
   }
 
   function next() {
     if (outcome?.kind !== "result") return;
-    const skipped = outcome.card.id;
-    void skipQuote(skipped);
-    startTransition(async () => {
-      const result = await findQuote(asked, seen);
-      setOutcome(result);
-      if (result.kind === "result") setSeen((s) => [...s, result.card.id]);
-    });
+    void skipQuote(outcome.card.id);
+    // 重排时已经挑好的后几名，直接换上，不再请求。
+    const [card, ...more] = outcome.more;
+    if (card) {
+      setOutcome({ kind: "result", card, more });
+      return;
+    }
+    startTransition(async () => show(await findQuote(asked, seen)));
   }
 
   return (

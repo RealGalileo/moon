@@ -1,23 +1,40 @@
 import { workersAiJson, type RunJson } from "../ai/workers-ai";
 import type { LiveQuote } from "../catalog/search";
+import type { Mood } from "../safety/classifier";
 import type { Locale } from "./card";
-import type { Extraction } from "./extract";
 
 /**
- * 重排：从向量检索的候选里，由 LLM 挑出处境和心境最贴近的一条，并写一句共鸣点。
- * 只能选候选集里的 ID；共鸣点只能用条目里已有的事实。校验在 match.ts 里做。
+ * 重排：从向量检索的候选里，由 LLM 按贴切程度排出最多 3 条，只为第一条写共鸣点。
+ * 后两条留给“再换一位”，用模板共鸣句，不再调用 LLM。
+ *
+ * 为了省额度（ADR 0003），提示词尽量短：候选用编号代替 ID，处境截短，输出只有编号和一句话。
+ * 编号在这里换回条目 ID；ID 是否在候选集里，match.ts 还会再校验一次。
  */
+export const MAX_PICKS = 3;
+/** 每条候选的处境最多发这么多字。处境开头一般就交代了作者的境遇。 */
+const SITUATION_CHARS = 60;
+
 export interface Pick {
-  id: string;
+  /** 按贴切程度从高到低的条目 ID。 */
+  ids: string[];
+  /** 第一条的共鸣点。 */
   resonance: string;
 }
 
-export interface Reranker {
-  rerank(input: { text: string; extraction: Extraction | null; candidates: LiveQuote[]; locale: Locale }): Promise<Pick>;
+export interface RerankInput {
+  text: string;
+  mood: Mood | null;
+  candidates: LiveQuote[];
+  locale: Locale;
 }
 
-const TIMEOUT_MS = 9_000;
-const HEDGE_MS = 4_000;
+export interface Reranker {
+  rerank(input: RerankInput): Promise<Pick>;
+}
+
+// Gemma 一般几秒内回来；对冲放宽，避免重复计费。
+const TIMEOUT_MS = 10_000;
+const HEDGE_MS = 6_000;
 
 const LANGUAGE: Record<Locale, string> = {
   "zh-Hans": "简体中文",
@@ -25,51 +42,59 @@ const LANGUAGE: Record<Locale, string> = {
   en: "English",
 };
 
-const SYSTEM = `你为一个名言网站挑选名言。用户写下了心事；下面有几位古今名人的条目，每条写明了作者写下这句话时的处境。
-请完成两件事，输出 JSON：
-1. id：挑出一条，作者当时的处境与用户最相似，且语气最适合用户此刻的需要。只能填候选里出现的 id。
-2. resonance：写一句共鸣点（一到两句，不超过 60 个字或 40 个英文单词），用“你”称呼用户，说清楚用户和作者的处境哪里相似。
-共鸣点的硬性规定：
-- 关于作者，只能使用这条候选的“处境”里写到的事实，不得添加任何新的史实、年份、人物或细节。
-- 不要逐字复述用户写的话，不要说教，不要给建议，不要用感叹号。
-- 用户心情昂扬时，和用户一起高兴；低落时，表达理解，不要强行乐观。`;
+const MOOD: Record<Mood, string> = { low: "低落", high: "昂扬", mixed: "复杂" };
+
+/** 越界编号换成的占位 ID，不可能和真实条目重名；match.ts 会把它当作候选外 ID 丢弃。 */
+export const INVALID_ID = "\u0000invalid";
+
+// 固定的部分放最前面，方便前缀缓存。
+const SYSTEM = `用户写下了心事。下面是几位作者写下名句时的处境，按编号列出。
+输出 JSON：{"order": [编号, ...], "resonance": "..."}
+order：处境与用户最相似、语气最合适的最多 ${MAX_PICKS} 个编号，最贴切的在前。
+resonance：为第一个写一句共鸣（不超过 50 字或 35 个英文单词），用“你”称呼用户，说清两人处境哪里相似。
+- 作者的经历带上作者名字，只用列出的处境里的事实；用户的事只写心事里说了的。不要把作者的经历安到用户身上。
+- 不给建议，不说教，不用感叹号，不逐字复述心事。`;
 
 const SCHEMA = {
   type: "object",
-  properties: { id: { type: "string" }, resonance: { type: "string" } },
-  required: ["id", "resonance"],
+  properties: {
+    order: { type: "array", items: { type: "integer" }, minItems: 1, maxItems: MAX_PICKS },
+    resonance: { type: "string" },
+  },
+  required: ["order", "resonance"],
 };
 
-function describe(q: LiveQuote) {
-  return [
-    `id: ${q.id}`,
-    `作者：${q.authorZhHans}《${(q.workZhHans ?? "").replace(/^《|》$/g, "")}》`,
-    `名句：${q.quoteZhHans}`,
-    `处境：${q.situationZhHans}`,
-    `语气：${q.tone}`,
-  ].join("\n");
+function describe(q: LiveQuote, n: number) {
+  const situation = [...(q.situationZhHans ?? "")];
+  const short =
+    situation.length > SITUATION_CHARS ? `${situation.slice(0, SITUATION_CHARS).join("")}…` : situation.join("");
+  return `${n}. ${q.authorZhHans}「${q.quoteZhHans}」${short}`;
 }
 
 export function llmReranker(runJson: RunJson = workersAiJson()): Reranker {
   return {
-    async rerank({ text, extraction, candidates, locale }) {
+    async rerank({ text, mood, candidates, locale }) {
       const user = [
-        `用户的心事：\n${text}`,
-        extraction &&
-          `提炼：${extraction.situation}（情绪方向：${extraction.mood}；需要的语气：${extraction.tone}）`,
-        `候选：\n\n${candidates.map(describe).join("\n\n")}`,
-        `共鸣点请用${LANGUAGE[locale]}写。`,
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-      const out = (await runJson({ system: SYSTEM, user, schema: SCHEMA, maxTokens: 300, timeoutMs: TIMEOUT_MS, hedgeAfterMs: HEDGE_MS })) as {
-        id?: unknown;
-        resonance?: unknown;
-      } | null;
-      if (typeof out?.id !== "string" || typeof out?.resonance !== "string") {
+        candidates.map((q, i) => describe(q, i + 1)).join("\n"),
+        `心事（情绪${mood ? MOOD[mood] : "未知"}）：${text}`,
+        `用${LANGUAGE[locale]}写。`,
+      ].join("\n\n");
+      const out = (await runJson({
+        system: SYSTEM,
+        user,
+        schema: SCHEMA,
+        maxTokens: 150,
+        timeoutMs: TIMEOUT_MS,
+        hedgeAfterMs: HEDGE_MS,
+        affinity: "qianli-rerank",
+      })) as { order?: unknown; resonance?: unknown } | null;
+      if (!Array.isArray(out?.order) || typeof out?.resonance !== "string") {
         throw new Error("重排返回的格式不对");
       }
-      return { id: out.id.trim(), resonance: out.resonance.trim() };
+      const ids = out.order.map((n) =>
+        Number.isInteger(n) && n >= 1 && n <= candidates.length ? candidates[n - 1].id : INVALID_ID,
+      );
+      return { ids, resonance: out.resonance.trim() };
     },
   };
 }

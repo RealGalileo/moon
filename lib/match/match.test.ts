@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LiveQuote } from "../catalog/search";
-import type { CrisisClassifier, SafetyLevel } from "../safety/classifier";
+import type { CrisisClassifier, Mood, SafetyLevel } from "../safety/classifier";
 import type { CrisisResources } from "../safety/resources";
 import type { Locale } from "./card";
-import type { Extraction, SituationExtractor } from "./extract";
 import { match, POOL_SIZE, RERANK_SIZE, type MatchDeps, type MatchInput, type QuoteSearch, type SearchOptions } from "./match";
 import type { Pick, Reranker } from "./rerank";
 
@@ -66,43 +65,25 @@ const fail = (b: "throw" | "hang"): never => {
   throw new Error("Workers AI 出错（HTTP 429）：daily free allocation exceeded");
 };
 
-/** 假的 LLM 危机分类。 */
-function fakeClassifier(behavior: Behavior<SafetyLevel>) {
+/** 假的 LLM 心事评估（危机等级 + 情绪方向）。 */
+function fakeClassifier(behavior: Behavior<SafetyLevel>, mood: Mood) {
   const calls: string[] = [];
   const classifier: CrisisClassifier = {
     async classify(text) {
       calls.push(text);
-      return behavior === "throw" || behavior === "hang" ? fail(behavior) : behavior;
+      return behavior === "throw" || behavior === "hang" ? fail(behavior) : { level: behavior, mood };
     },
   };
   return { calls, classifier };
 }
 
-const LOW: Extraction = {
-  situation: "被贬到外地，路上淋雨，很狼狈",
-  situationTags: ["仕途受挫"],
-  emotionTags: ["悲伤"],
-  mood: "low",
-  tone: "慰藉",
-};
-const HIGH: Extraction = { ...LOW, situation: "拿到了心仪的工作", situationTags: ["好消息"], mood: "high", tone: "同喜" };
-
-/** 假的处境提炼。 */
-function fakeExtractor(behavior: Behavior<Extraction>) {
-  const extractor: SituationExtractor = {
-    async extract() {
-      return behavior === "throw" || behavior === "hang" ? fail(behavior) : behavior;
-    },
-  };
-  return extractor;
-}
-
-/** 假的重排：默认选候选里的第一条（或按函数选），记下收到的候选。 */
-function fakeReranker(behavior: Behavior<(candidates: LiveQuote[]) => Pick> = (c) => ({ id: c[0].id, resonance: "你和苏轼一样，都在雨里走过。" })) {
-  const calls: { candidates: LiveQuote[]; extraction: Extraction | null; locale: Locale }[] = [];
+/** 假的重排：默认选候选里的第一条（或按函数选），记下收到的输入。 */
+type RerankBehavior = Behavior<(candidates: LiveQuote[]) => Pick>;
+function fakeReranker(behavior: RerankBehavior = (c) => ({ ids: [c[0].id], resonance: "你和苏轼一样，都在雨里走过。" })) {
+  const calls: { text: string; candidates: LiveQuote[]; mood: Mood | null; locale: Locale }[] = [];
   const reranker: Reranker = {
-    async rerank({ candidates, extraction, locale }) {
-      calls.push({ candidates, extraction, locale });
+    async rerank({ text, candidates, mood, locale }) {
+      calls.push({ text, candidates, mood, locale });
       return behavior === "throw" || behavior === "hang" ? fail(behavior) : behavior(candidates);
     },
   };
@@ -119,22 +100,21 @@ const RESOURCES: CrisisResources = {
 function deps({
   library = [entry()],
   safety = "none",
-  extraction = LOW,
+  mood = "low",
   rerank,
 }: {
   library?: LiveQuote[];
   safety?: Behavior<SafetyLevel>;
-  extraction?: Behavior<Extraction>;
-  rerank?: Behavior<(candidates: LiveQuote[]) => Pick>;
+  mood?: Mood;
+  rerank?: RerankBehavior;
 } = {}) {
   const { calls: searchCalls, search } = fakeSearch(library);
-  const { calls: classifierCalls, classifier } = fakeClassifier(safety);
+  const { calls: classifierCalls, classifier } = fakeClassifier(safety, mood);
   const { calls: rerankCalls, reranker } = fakeReranker(rerank);
   const resourceLocales: Locale[] = [];
   const d: MatchDeps = {
     search,
     classifier,
-    extractor: fakeExtractor(extraction),
     reranker,
     crisisResources: (locale) => (resourceLocales.push(locale), RESOURCES),
   };
@@ -298,12 +278,12 @@ describe("match", () => {
     });
 
     it("LLM 出错（例如超出免费额度）时，关键词兜底仍能拦截", async () => {
-      const d = deps({ safety: "throw", extraction: "throw" });
+      const d = deps({ safety: "throw" });
       expect((await match(input(CRISIS), d)).kind).toBe("crisis");
     });
 
     it("LLM 超时时，关键词兜底仍能拦截", async () => {
-      const d = deps({ safety: "hang", extraction: "hang" });
+      const d = deps({ safety: "hang" });
       expect((await match(input("I keep thinking about ending it all"), d)).kind).toBe("crisis");
     });
 
@@ -348,83 +328,90 @@ describe("match", () => {
         lines.push(args.map(String).join(" "));
       });
       await match(input(CRISIS + "。"), deps({ safety: "throw" }));
-      await match(input(HEART), deps({ safety: "throw", extraction: "throw", rerank: "throw" }));
+      await match(input(HEART), deps({ safety: "throw", rerank: "throw" }));
       expect(lines.join("\n")).toContain("HTTP 429");
       expect(lines.join("\n")).not.toContain(HEART);
       expect(lines.join("\n")).not.toContain("不想活");
     });
   });
 
-  describe("处境提炼与重排（#5）", () => {
+  describe("情绪方向与重排（#5）", () => {
     const joy = (id: string) => entry({ id, tone: "同喜", situationZhHans: "多年落榜后终于考中" });
     const sad = (id: string) => entry({ id, tone: "慰藉" });
+    const pick = (ids: string[], resonance = "你和他一样，在雨里走了很久。") => () => ({ ids, resonance });
 
-    it("用提炼出的处境和标签去检索，而不是原文", async () => {
+    it("用心事原文检索（不再单独做处境提炼）", async () => {
       const d = deps();
       await match(input(HEART), d);
-      expect(d.searchCalls[0].text).toBe("被贬到外地，路上淋雨，很狼狈\n仕途受挫、悲伤");
+      expect(d.searchCalls[0].text).toBe(HEART);
     });
 
     it("喜事：只在“同喜”的条目里找，卡片语气是同喜", async () => {
-      const d = deps({ library: [sad("a"), joy("b"), sad("c")], extraction: HIGH });
+      const d = deps({ library: [sad("a"), joy("b"), sad("c")], mood: "high" });
       const outcome = await match(input("终于拿到心仪的 offer 了！"), d);
       expect(d.searchCalls[0].opts.tones).toEqual({ only: ["同喜"] });
       expect(outcome.kind === "result" && outcome.card.id).toBe("b");
     });
 
     it("喜事但库里没有“同喜”的条目时，放开限制", async () => {
-      const d = deps({ library: [sad("a")], extraction: HIGH });
+      const d = deps({ library: [sad("a")], mood: "high" });
       const outcome = await match(input("终于拿到心仪的 offer 了！"), d);
       expect(d.searchCalls).toHaveLength(2);
       expect(outcome.kind === "result" && outcome.card.id).toBe("a");
     });
 
     it("低落时绝不推“同喜”的条目", async () => {
-      const d = deps({ library: [joy("a"), sad("b")], extraction: LOW });
+      const d = deps({ library: [joy("a"), sad("b")], mood: "low" });
       const outcome = await match(input(HEART), d);
       expect(d.searchCalls[0].opts.tones).toEqual({ except: ["同喜"] });
       expect(outcome.kind === "result" && outcome.card.id).toBe("b");
     });
 
-    it("提炼失败时用原文检索、不限语气，照常重排", async () => {
-      const d = deps({ library: [joy("a")], extraction: "hang" });
-      const outcome = await match(input(HEART), d);
-      expect(d.searchCalls[0].text).toBe(HEART);
+    it("情绪复杂时不限语气", async () => {
+      const d = deps({ library: [joy("a")], mood: "mixed" });
+      await match(input(HEART), d);
       expect(d.searchCalls[0].opts.tones).toBeUndefined();
-      expect(d.rerankCalls[0].extraction).toBeNull();
+    });
+
+    it("评估失败时情绪方向未知：不限语气，照常重排", async () => {
+      const d = deps({ library: [joy("a")], safety: "hang" });
+      const outcome = await match(input(HEART), d);
+      expect(d.searchCalls[0].opts.tones).toBeUndefined();
+      expect(d.rerankCalls[0].mood).toBeNull();
       expect(outcome.kind).toBe("result");
     });
 
-    it(`向量取前 ${POOL_SIZE} 条，最多 ${RERANK_SIZE} 条交给重排，并带上提炼结果和语言`, async () => {
+    it(`向量取前 ${POOL_SIZE} 条，最多 ${RERANK_SIZE} 条交给重排，并带上心事、情绪方向和语言`, async () => {
       const library = Array.from({ length: 30 }, (_, i) => sad(`q${i}`));
       const d = deps({ library });
       await match(input(HEART, [], "en"), d);
       expect(d.searchCalls[0].opts.limit).toBe(POOL_SIZE);
-      expect(d.rerankCalls[0]).toMatchObject({ extraction: LOW, locale: "en" });
+      expect(d.rerankCalls[0]).toMatchObject({ text: HEART, mood: "low", locale: "en" });
       expect(d.rerankCalls[0].candidates.map((q) => q.id)).toEqual(library.slice(0, RERANK_SIZE).map((q) => q.id));
     });
 
     it("采用重排选中的条目和它写的共鸣点", async () => {
-      const d = deps({
-        library: [sad("a"), sad("b")],
-        rerank: () => ({ id: "b", resonance: "你和他一样，在雨里走了很久。" }),
-      });
+      const d = deps({ library: [sad("a"), sad("b")], rerank: pick(["b"]) });
       const outcome = await match(input(HEART), d);
       expect(outcome).toMatchObject({ kind: "result", card: { id: "b", resonance: "你和他一样，在雨里走了很久。" } });
     });
 
     it("重排返回候选集之外的 ID：丢弃，退回向量第一条和模板共鸣句", async () => {
-      const d = deps({
-        library: [sad("a"), sad("b")],
-        rerank: () => ({ id: "made-up-entry", resonance: "编出来的共鸣" }),
-      });
+      const d = deps({ library: [sad("a"), sad("b")], rerank: pick(["made-up-entry"], "编出来的共鸣") });
       const outcome = await match(input(HEART), d);
       expect(outcome).toMatchObject({ kind: "result", card: { id: "a" } });
       expect(outcome.kind === "result" && outcome.card.resonance).toBe("苏轼写下这句话的时候，也走在和你相似的路上。");
     });
 
+    it("第一名是候选外 ID 时，共鸣点不挪给后面的条目", async () => {
+      const d = deps({ library: [sad("a"), sad("b")], rerank: pick(["made-up-entry", "b"], "写给编出来那条的") });
+      const outcome = await match(input(HEART), d);
+      expect(outcome).toMatchObject({ kind: "result", card: { id: "b" } });
+      expect(outcome.kind === "result" && outcome.card.resonance).toContain("写下这句话的时候");
+    });
+
     it("重排只能选给它的候选：被排除的条目即使在库里也不算数", async () => {
-      const d = deps({ library: [sad("a"), sad("b")], rerank: () => ({ id: "a", resonance: "x" }) });
+      const d = deps({ library: [sad("a"), sad("b")], rerank: pick(["a"]) });
       const outcome = await match(input(HEART, ["a"]), d);
       expect(outcome).toMatchObject({ kind: "result", card: { id: "b" } });
     });
@@ -438,7 +425,7 @@ describe("match", () => {
 
     it("共鸣点为空或过长时改用模板句，但保留选中的条目", async () => {
       for (const resonance of ["", "长".repeat(201)]) {
-        const d = deps({ library: [sad("a"), sad("b")], rerank: () => ({ id: "b", resonance }) });
+        const d = deps({ library: [sad("a"), sad("b")], rerank: pick(["b"], resonance) });
         const outcome = await match(input(HEART), d);
         expect(outcome).toMatchObject({ kind: "result", card: { id: "b" } });
         expect(outcome.kind === "result" && outcome.card.resonance).toContain("写下这句话的时候");
@@ -450,13 +437,41 @@ describe("match", () => {
       vi.spyOn(console, "error").mockImplementation((...args) => {
         lines.push(args.map(String).join(" "));
       });
-      await match(input(HEART), deps({ rerank: () => ({ id: HEART, resonance: "x" }) }));
+      await match(input(HEART), deps({ rerank: pick([HEART], "x") }));
       expect(lines.join("\n")).toContain("候选集之外");
       expect(lines.join("\n")).not.toContain(HEART);
     });
   });
 
   describe("再换一位（#7）", () => {
+    const sad = (id: string) => entry({ id, tone: "慰藉" });
+    it("重排挑出的后几名作为 more 一起返回；只有第一张是个性化共鸣，其余用模板句", async () => {
+      const d = deps({
+        library: [sad("a"), sad("b"), sad("c")],
+        rerank: () => ({ ids: ["c", "a", "b"], resonance: "第一" }),
+      });
+      const outcome = await match(input(HEART), d);
+      if (outcome.kind !== "result") throw new Error(outcome.kind);
+      expect([outcome.card, ...outcome.more].map((c) => c.id)).toEqual(["c", "a", "b"]);
+      expect(outcome.card.resonance).toBe("第一");
+      for (const card of outcome.more) expect(card.resonance).toContain("写下这句话的时候");
+    });
+
+    it("more 里没有候选外的 ID，也没有重复", async () => {
+      const d = deps({
+        library: [sad("a"), sad("b")],
+        rerank: () => ({ ids: ["b", "made-up", "b", "a"], resonance: "一" }),
+      });
+      const outcome = await match(input(HEART), d);
+      if (outcome.kind !== "result") throw new Error(outcome.kind);
+      expect([outcome.card, ...outcome.more].map((c) => c.id)).toEqual(["b", "a"]);
+    });
+
+    it("重排失败时只有向量第一条，more 为空", async () => {
+      const outcome = await match(input(HEART), deps({ library: [sad("a"), sad("b")], rerank: "throw" }));
+      expect(outcome).toMatchObject({ kind: "result", card: { id: "a" }, more: [] });
+    });
+
     it("把看过的条目逐个排除：连续换不会重复，看完相关条目后返回 none", async () => {
       const library = Array.from({ length: POOL_SIZE + 5 }, (_, i) => entry({ id: `q${i}` }));
       const seen: string[] = [];
@@ -466,8 +481,10 @@ describe("match", () => {
           expect(outcome).toEqual({ kind: "none" });
           break;
         }
-        expect(seen).not.toContain(outcome.card.id);
-        seen.push(outcome.card.id);
+        for (const card of [outcome.card, ...outcome.more]) {
+          expect(seen).not.toContain(card.id);
+          seen.push(card.id);
+        }
       }
       // “相关条目”是向量最近的 POOL_SIZE 条；更远的不再推荐。
       expect(seen).toHaveLength(POOL_SIZE);

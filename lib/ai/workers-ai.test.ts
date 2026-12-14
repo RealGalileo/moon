@@ -50,6 +50,18 @@ describe("workersAiJson", () => {
     await expect(run(slow)({ ...req, timeoutMs: 20 })).rejects.toThrow();
   });
 
+  it("带上 x-session-affinity 头（提高前缀缓存命中率）；不传就不带", async () => {
+    const headers: Headers[] = [];
+    const doFetch = (async (_url: string, init: RequestInit) => {
+      headers.push(new Headers(init.headers));
+      return new Response(JSON.stringify({ success: true, result: { response: { level: "none" } } }));
+    }) as typeof fetch;
+    await run(doFetch)({ ...req, affinity: "qianli-rerank" });
+    await run(doFetch)(req);
+    expect(headers[0].get("x-session-affinity")).toBe("qianli-rerank");
+    expect(headers[1].has("x-session-affinity")).toBe(false);
+  });
+
   it("对冲：第一个请求卡住时，再发一个，用先回来的结果，并取消另一个", async () => {
     let calls = 0;
     let firstAborted = false;

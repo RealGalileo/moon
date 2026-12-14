@@ -1,10 +1,8 @@
 "use server";
 
 import { cloudflareEmbedder } from "@/lib/catalog/embedder";
-import { loadTagVocabulary } from "@/lib/catalog/vocabulary";
 import { connect } from "@/lib/db/client";
 import { recordSkip } from "@/lib/feedback/record";
-import { llmExtractor } from "@/lib/match/extract";
 import { liveQuoteSearch } from "@/lib/match/live-search";
 import { match, type MatchDeps, type MatchOutcome } from "@/lib/match/match";
 import { llmReranker } from "@/lib/match/rerank";
@@ -19,7 +17,6 @@ const getDeps = () =>
   (deps ??= {
     search: liveQuoteSearch(getDb(), cloudflareEmbedder()),
     classifier: llmClassifier(),
-    extractor: llmExtractor(loadTagVocabulary()),
     reranker: llmReranker(),
     crisisResources: loadCrisisResources,
   });

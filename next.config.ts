@@ -9,8 +9,8 @@ const nextConfig: NextConfig = {
   logging: { serverFunctions: false },
   // 危机援助资源和标签词表在运行时读取，要一起打进函数包。
   outputFileTracingIncludes: {
-    "/": ["./content/crisis-resources.csv", "./content/tags.md"],
-    "/*": ["./content/crisis-resources.csv", "./content/tags.md"],
+    "/": ["./content/crisis-resources.csv"],
+    "/*": ["./content/crisis-resources.csv"],
   },
 };
 
