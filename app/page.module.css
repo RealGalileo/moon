@@ -205,6 +205,12 @@ label.note {
   color: #7c829a;
 }
 
+.again {
+  display: flex;
+  justify-content: center;
+  margin-top: 20px;
+}
+
 .empty {
   padding: 16px 0;
   color: var(--mute);

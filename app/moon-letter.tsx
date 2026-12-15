@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import type { QuoteCard } from "@/lib/match/card";
 import { REGIONS, type CrisisResources, type Region } from "@/lib/safety/regions";
 import { MAX_LENGTH, type MatchOutcome } from "@/lib/match/match";
-import { findQuote } from "./actions";
+import { findQuote, skipQuote } from "./actions";
 import styles from "./page.module.css";
 import { Sky } from "./sky";
 
@@ -22,24 +22,52 @@ const MESSAGES: Partial<Record<MatchOutcome["kind"], string>> = {
   error: "月亮被云遮住了一会儿，请稍后再试。",
 };
 
+const EXHAUSTED = "和你处境相近的人，都已经在这里了。换个说法，或者多写几句，再试试看？";
+
 /** 月亮升起的动画至少播这么久，结果太快出来会显得突兀。 */
 const MIN_RISE_MS = 1200;
 
 export function MoonLetter() {
   const [text, setText] = useState("");
   const [outcome, setOutcome] = useState<MatchOutcome | null>(null);
+  /** 提交时的心事（之后用户改输入框也不影响“再换一位”）。只在这个页面的内存里。 */
+  const [asked, setAsked] = useState("");
+  /** 这段心事已经看过的条目，“再换一位”时排除。 */
+  const [seen, setSeen] = useState<string[]>([]);
   const [pending, startTransition] = useTransition();
+
+  /** 拿到一批结果：显示第一张，其余排队等“再换一位”，全部记为看过。 */
+  function show(result: MatchOutcome) {
+    setOutcome(result);
+    if (result.kind === "result") {
+      setSeen((s) => [...s, result.card.id, ...result.more.map((c) => c.id)]);
+    }
+  }
 
   function submit(value: string) {
     setOutcome(null);
+    setAsked(value);
+    setSeen([]);
     startTransition(async () => {
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
       const [result] = await Promise.all([
         findQuote(value, []),
         new Promise((r) => setTimeout(r, reduced ? 0 : MIN_RISE_MS)),
       ]);
-      setOutcome(result);
+      show(result);
     });
+  }
+
+  function next() {
+    if (outcome?.kind !== "result") return;
+    void skipQuote(outcome.card.id);
+    // 重排时已经挑好的后几名，直接换上，不再请求。
+    const [card, ...more] = outcome.more;
+    if (card) {
+      setOutcome({ kind: "result", card, more });
+      return;
+    }
+    startTransition(async () => show(await findQuote(asked, seen)));
   }
 
   return (
@@ -97,11 +125,24 @@ export function MoonLetter() {
         )}
 
         <div aria-live="polite">
-          {outcome?.kind === "result" && <Card card={outcome.card} />}
+          {outcome?.kind === "result" && (
+            <>
+              <Card card={outcome.card} />
+              <div className={styles.again}>
+                <button type="button" onClick={next} disabled={pending}>
+                  {pending ? "正在寻找……" : "再换一位"}
+                </button>
+              </div>
+            </>
+          )}
           {outcome?.kind === "crisis" && (
             <CrisisCard defaultRegion={outcome.region} resources={outcome.resources} />
           )}
-          {outcome && MESSAGES[outcome.kind] && <p className={styles.empty}>{MESSAGES[outcome.kind]}</p>}
+          {outcome && MESSAGES[outcome.kind] && (
+            <p className={styles.empty}>
+              {outcome.kind === "none" && seen.length > 0 ? EXHAUSTED : MESSAGES[outcome.kind]}
+            </p>
+          )}
         </div>
       </div>
 

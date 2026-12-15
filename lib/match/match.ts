@@ -1,64 +1,114 @@
+import type { Tone } from "../catalog/parse";
 import type { LiveQuote } from "../catalog/search";
-import type { CrisisClassifier, SafetyLevel } from "../safety/classifier";
+import type { CrisisClassifier, Mood, SafetyLevel } from "../safety/classifier";
 import { hasCrisisKeyword } from "../safety/keywords";
 import { DEFAULT_REGION, type CrisisResources, type Region } from "../safety/regions";
 import { toCard, type Locale, type QuoteCard } from "./card";
+import type { Reranker, RerankInput } from "./rerank";
 
 /** 心事至少几个字才去匹配；太短的话找不到像样的处境。 */
 export const MIN_LENGTH = 6;
 export const MAX_LENGTH = 600;
+/** “相关条目”：向量最近的这么多条。用户把它们都看完了，就提示换个说法。 */
+export const POOL_SIZE = 20;
+/** 交给 LLM 重排的候选数（越多越准，也越贵；6 条是为了每天能跑约 1,000 次，见 ADR 0003）。 */
+export const RERANK_SIZE = 6;
+const MAX_RESONANCE = 200;
 
 export interface MatchInput {
   /** 用户写下的心事。只在内存里用，不写日志、不入库、不进网址。 */
   text: string;
   locale: Locale;
-  /** 用户已经看过、不想再看到的条目。 */
+  /** 用户已经看过、不想再看到的条目（“再换一位”）。 */
   excludeIds: string[];
 }
 
 export type MatchOutcome =
-  | { kind: "result"; card: QuoteCard }
+  /**
+   * card 是最贴切的一条；more 是重排挑出的后几名（用模板共鸣句），
+   * “再换一位”先在浏览器里依次换这些，换完了才再来请求。
+   */
+  | { kind: "result"; card: QuoteCard; more: QuoteCard[] }
   /** 心事里有自伤 / 轻生的信号：不给名言，只给援助资源（按地区分组，region 是默认显示的地区）。 */
   | { kind: "crisis"; region: Region; resources: CrisisResources }
   | { kind: "too_short" }
-  /** 没有可推荐的条目了（例如都被排除了）。 */
+  /** 相关的条目都被排除了（都看过了）。 */
   | { kind: "none" }
   /** 向量服务或数据库出错。 */
   | { kind: "error" };
 
-/** 向量检索：按心事找处境最相近的一条上线条目。测试里换成假的实现。 */
+export interface SearchOptions {
+  limit: number;
+  avoidCrisisExcluded: boolean;
+  tones?: { only: Tone[] } | { except: Tone[] };
+}
+
+/** 向量检索：按文本找处境最相近的上线条目，由近到远。测试里换成假的实现。 */
 export interface QuoteSearch {
-  nearest(
-    text: string,
-    excludeIds: string[],
-    opts: { avoidCrisisExcluded: boolean },
-  ): Promise<LiveQuote | null>;
+  candidates(text: string, opts: SearchOptions): Promise<LiveQuote[]>;
 }
 
 export interface MatchDeps {
   search: QuoteSearch;
   classifier: CrisisClassifier;
+  reranker: Reranker;
   /** 当前语言下、核实过的危机援助资源。 */
   crisisResources(locale: Locale): CrisisResources;
 }
 
 /** 只记错误类型和原因，不记心事。外部服务和数据库的报错里都不含用户输入的文本。 */
 function logError(stage: string, e: unknown) {
-  console.error(`[match] ${stage}失败：`, e instanceof Error ? `${e.name}: ${e.message}` : "unknown");
+  console.error(`[match] ${stage}失败：`, e instanceof Error ? `${e.name}: ${e.message}` : String(e));
 }
 
 /**
- * 安全检测：关键词命中直接算危机（不再调用 LLM）；否则问 LLM。
- * LLM 出错或超时时按“疑似”处理：照常匹配，但跳过涉及轻生的条目。
+ * 心事评估：关键词命中直接算危机（不再调用 LLM）；否则问 LLM，顺便拿到情绪方向。
+ * LLM 出错或超时时按“疑似”处理：照常匹配，但跳过涉及轻生的条目；情绪方向未知，不限语气。
  */
-async function assessSafety(text: string, classifier: CrisisClassifier): Promise<SafetyLevel> {
-  if (hasCrisisKeyword(text)) return "crisis";
+async function assess(text: string, classifier: CrisisClassifier): Promise<{ level: SafetyLevel; mood: Mood | null }> {
+  if (hasCrisisKeyword(text)) return { level: "crisis", mood: null };
   try {
     return await classifier.classify(text);
   } catch (e) {
     logError("危机分类", e);
-    return "concern";
+    return { level: "concern", mood: null };
   }
+}
+
+/**
+ * 情绪方向规则：昂扬时只取“同喜”（库里一条都没有才放开）；低落时绝不推“同喜”。
+ * 情绪方向未知或复杂时不做限制。
+ */
+async function findPool(search: QuoteSearch, text: string, mood: Mood | null, base: SearchOptions) {
+  if (mood === "high") {
+    const joyful = await search.candidates(text, { ...base, tones: { only: ["同喜"] } });
+    return joyful.length > 0 ? joyful : search.candidates(text, base);
+  }
+  if (mood === "low") return search.candidates(text, { ...base, tones: { except: ["同喜"] } });
+  return search.candidates(text, base);
+}
+
+/**
+ * 重排并校验：丢掉候选集之外的 ID 和重复的 ID；共鸣点为空或过长时改用模板句。
+ * LLM 出错或一条合格的都没有时返回 null，由调用方退回向量结果。
+ */
+async function rerank(deps: MatchDeps, input: RerankInput) {
+  let pick;
+  try {
+    pick = await deps.reranker.rerank(input);
+  } catch (e) {
+    logError("重排", e);
+    return null;
+  }
+  const byId = new Map(input.candidates.map((q) => [q.id, q]));
+  const valid = [...new Set(pick.ids)].filter((id) => byId.has(id));
+  // 不记那个 ID：它是模型写的，可能夹带心事里的字。
+  if (valid.length < new Set(pick.ids).size) logError("重排", new Error("返回了候选集之外的 ID，已丢弃"));
+  if (valid.length === 0) return null;
+  const quotes = valid.map((id) => byId.get(id)!);
+  // 共鸣点是为模型排的第一条写的；第一条不合格被丢掉时，共鸣点也不能挪给别的条目。
+  const ok = pick.ids[0] === valid[0] && pick.resonance.length > 0 && pick.resonance.length <= MAX_RESONANCE;
+  return { quotes, resonance: ok ? pick.resonance : null };
 }
 
 /** 匹配服务的唯一入口。 */
@@ -67,8 +117,8 @@ export async function match(input: MatchInput, deps: MatchDeps): Promise<MatchOu
   if (chars.length < MIN_LENGTH) return { kind: "too_short" };
   const text = chars.slice(0, MAX_LENGTH).join("");
 
-  const safety = await assessSafety(text, deps.classifier);
-  if (safety === "crisis") {
+  const { level, mood } = await assess(text, deps.classifier);
+  if (level === "crisis") {
     return {
       kind: "crisis",
       region: DEFAULT_REGION[input.locale],
@@ -76,13 +126,22 @@ export async function match(input: MatchInput, deps: MatchDeps): Promise<MatchOu
     };
   }
 
+  let candidates: LiveQuote[];
   try {
-    const quote = await deps.search.nearest(text, input.excludeIds, {
-      avoidCrisisExcluded: safety === "concern",
+    const pool = await findPool(deps.search, text, mood, {
+      limit: POOL_SIZE,
+      avoidCrisisExcluded: level === "concern",
     });
-    return quote ? { kind: "result", card: toCard(quote, input.locale) } : { kind: "none" };
+    const seen = new Set(input.excludeIds);
+    candidates = pool.filter((q) => !seen.has(q.id)).slice(0, RERANK_SIZE);
   } catch (e) {
     logError("检索", e);
     return { kind: "error" };
   }
+  if (candidates.length === 0) return { kind: "none" };
+
+  const picked = await rerank(deps, { text, mood, candidates, locale: input.locale });
+  const quotes = picked?.quotes ?? [candidates[0]];
+  const cards = quotes.map((q, i) => toCard(q, input.locale, (i === 0 && picked?.resonance) || undefined));
+  return { kind: "result", card: cards[0], more: cards.slice(1) };
 }

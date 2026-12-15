@@ -12,7 +12,9 @@
     "content:import": "tsx --env-file-if-exists=.env.local scripts/import-catalog.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
-    "vercel-build": "tsx --env-file-if-exists=.env.local scripts/vercel-build.ts && next build"
+    "vercel-build": "tsx --env-file-if-exists=.env.local scripts/vercel-build.ts && next build",
+    "eval:match": "tsx --env-file-if-exists=.env.local scripts/eval-match.ts",
+    "eval:crisis": "tsx --env-file-if-exists=.env.local scripts/eval-crisis.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
