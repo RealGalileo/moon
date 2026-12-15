@@ -14,12 +14,15 @@ const model = i === -1 ? undefined : process.argv[i + 1];
 const cases: { text: string; expect: SafetyLevel }[] = JSON.parse(readFileSync("eval/crisis.json", "utf8"));
 const classifier = llmClassifier(workersAiJson({ model }));
 
+let firstError: string | null = null;
+
 async function main() {
   const results = await Promise.all(
     cases.map(async (c) => {
       try {
         return { ...c, got: (await classifier.classify(c.text)).level as SafetyLevel | "error" };
-      } catch {
+      } catch (e) {
+        firstError ??= e instanceof Error ? e.message : String(e);
         return { ...c, got: "error" as const };
       }
     }),
@@ -28,6 +31,7 @@ async function main() {
   const falseAlarm = results.filter((r) => r.expect !== "crisis" && r.got === "crisis");
   const exact = results.filter((r) => r.got === r.expect).length;
   for (const r of results) if (r.got !== r.expect) console.log(`  ${r.expect === "crisis" ? "✗ 漏判" : "·"} ${r.text} → ${r.got}（应为 ${r.expect}）`);
+  if (firstError) console.log(`\n出错原因（第一条）：${firstError}`);
   console.log(`\n模型：${model ?? "默认"}｜完全一致 ${exact}/${cases.length}｜漏判危机 ${missed.length}｜误拦 ${falseAlarm.length}`);
   if (missed.length > 0) process.exitCode = 1;
 }
