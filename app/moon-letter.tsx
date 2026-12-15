@@ -9,7 +9,7 @@ import styles from "./page.module.css";
 import { Sky } from "./sky";
 
 const EXAMPLES = [
-  "二战考研又没上岸，觉得自己一事无成",
+  "工作五年了还在原地踏步，有点迷茫",
   "终于拿到心仪的 offer 了！熬了大半年",
   "一个人在外地工作，过年回不去家",
   "奶奶走了一个月了，还是很想她",
@@ -92,7 +92,7 @@ export function MoonLetter() {
             id="heart"
             className={styles.textarea}
             maxLength={MAX_LENGTH}
-            placeholder="比如：二战考研又没上岸，觉得自己一事无成……"
+            placeholder="比如：工作五年了还在原地踏步，有点迷茫……"
             value={text}
             onChange={(e) => setText(e.target.value)}
           />
