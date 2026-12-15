@@ -558,4 +558,29 @@ describe("match", () => {
       expect(outcome.kind).toBe("crisis");
     });
   });
+
+  describe("频率限制（#10）", () => {
+    it("被限流时不调用任何 AI，返回 rate_limited，并记一次", async () => {
+      const d = deps();
+      const outcome = await match({ ...input(HEART), limited: true }, d);
+      expect(outcome).toEqual({ kind: "rate_limited" });
+      expect(d.classifierCalls).toHaveLength(0);
+      expect(d.searchCalls).toHaveLength(0);
+      expect(d.rerankCalls).toHaveLength(0);
+      expect(d.recorded).toEqual([{ rateLimited: 1 }]);
+    });
+
+    it("被限流时心事里有危机信号，仍然给出援助热线", async () => {
+      const d = deps();
+      const outcome = await match({ ...input("我真的不想活了，活着没有意思"), limited: true }, d);
+      expect(outcome.kind).toBe("crisis");
+      expect(d.classifierCalls).toHaveLength(0);
+      expect(d.recorded).toEqual([{ rateLimited: 1, crisis: 1 }]);
+    });
+
+    it("结果里带上情绪方向，供反馈记录", async () => {
+      const outcome = await match(input(HEART), deps({ mood: "high", library: [entry({ tone: "同喜" })] }));
+      expect(outcome).toMatchObject({ kind: "result", mood: "high" });
+    });
+  });
 });

@@ -83,10 +83,14 @@ export const liveQuotes = pgView("live_quotes").as((qb) =>
     .where(sql`${quotes.status} = 'reviewed' and ${quotes.embedding} is not null`),
 );
 
+export const FEEDBACK_KINDS = ["fit", "not_fit", "next", "share"] as const;
+export const FEEDBACK_REASONS = ["situation_mismatch", "tone_mismatch", "hard_to_understand", "source_doubt"] as const;
+
 /**
- * 用户反馈（用法见 #9）。
- * kind：not_fit = 点了“不贴切”，next = 点了“再换一位”（弱负反馈），share = 分享（正反馈）。
- * 心事原文只有在用户勾选同意（consent）后才写入 userText。
+ * 用户反馈（#9）。
+ * kind：fit = 点了“说中了”，not_fit = 点了“不贴切”（reason 写原因），
+ * next = 点了“再换一位”（弱负反馈），share = 分享（正反馈）。
+ * 心事只有在用户勾选同意（consent）后才写入 userText，并且先去掉电话、邮箱等（lib/feedback/anonymize.ts）。
  */
 export const feedback = pgTable(
   "feedback",
@@ -95,13 +99,15 @@ export const feedback = pgTable(
     quoteId: text("quote_id")
       .notNull()
       .references(() => quotes.id),
-    kind: text("kind", { enum: ["not_fit", "next", "share"] }).notNull(),
-    reason: text("reason", {
-      enum: ["situation_mismatch", "tone_mismatch", "hard_to_understand", "source_doubt"],
-    }),
+    kind: text("kind", { enum: FEEDBACK_KINDS }).notNull(),
+    reason: text("reason", { enum: FEEDBACK_REASONS }),
     consent: boolean("consent").notNull().default(false),
     userText: text("user_text"),
     locale: text("locale", { enum: ["zh-Hans", "zh-Hant", "en"] }),
+    /** 这是这段心事看到的第几张卡片（从 1 开始）。 */
+    position: integer("position"),
+    /** 当时判断的情绪方向（low / high / mixed；未知时为空）。 */
+    mood: text("mood", { enum: ["low", "high", "mixed"] }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -133,8 +139,20 @@ export const dailyUsage = pgTable("daily_usage", {
   budgetSkips: integer("budget_skips").notNull().default(0),
   /** 点了“再换一位”。 */
   skips: integer("skips").notNull().default(0),
+  /** 超过频率限制被挡下的请求（匹配和反馈都算）。 */
+  rateLimited: integer("rate_limited").notNull().default(0),
   /** 线上请求花掉的 Neurons（Workers AI 返回值里的 neurons 之和；本地评测不算在内）。 */
   neurons: doublePrecision("neurons").notNull().default(0),
+});
+
+/**
+ * 频率限制的计数（#10）。key = 访客 IP 的 HMAC（不存 IP 本身）+ 规则名。
+ * 固定窗口：窗口过期后下一次请求把计数重置为 1。超过一天的行会被顺手删掉。
+ */
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: timestamp("window_start", { withTimezone: true }).notNull(),
+  count: integer("count").notNull(),
 });
 
 export type QuoteRow = typeof quotes.$inferInsert;

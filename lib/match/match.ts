@@ -22,6 +22,8 @@ export interface MatchInput {
   locale: Locale;
   /** 用户已经看过、不想再看到的条目（“再换一位”）。 */
   excludeIds: string[];
+  /** 这位访客超过了频率限制（#10）。这时只做不花额度的关键词危机检查。 */
+  limited?: boolean;
 }
 
 export type MatchOutcome =
@@ -29,14 +31,16 @@ export type MatchOutcome =
    * card 是最贴切的一条；more 是重排挑出的后几名（用模板共鸣句），
    * “再换一位”先在浏览器里依次换这些，换完了才再来请求。
    */
-  | { kind: "result"; card: QuoteCard; more: QuoteCard[] }
+  | { kind: "result"; card: QuoteCard; more: QuoteCard[]; mood: Mood | null }
   /** 心事里有自伤 / 轻生的信号：不给名言，只给援助资源（按地区分组，region 是默认显示的地区）。 */
   | { kind: "crisis"; region: Region; resources: CrisisResources }
   | { kind: "too_short" }
   /** 相关的条目都被排除了（都看过了）。 */
   | { kind: "none" }
   /** 向量服务或数据库出错。 */
-  | { kind: "error" };
+  | { kind: "error" }
+  /** 超过频率限制（心事里没有危机信号时）。 */
+  | { kind: "rate_limited" };
 
 export interface SearchOptions {
   limit: number;
@@ -122,11 +126,22 @@ async function rerank(deps: MatchDeps, input: RerankInput) {
   return { quotes, resonance: ok ? pick.resonance : null };
 }
 
+function crisisOutcome(locale: Locale, deps: MatchDeps): MatchOutcome {
+  return { kind: "crisis", region: DEFAULT_REGION[locale], resources: deps.crisisResources(locale) };
+}
+
 /** 匹配服务的唯一入口。每次请求（太短的除外）都会在每日用量里记一笔。 */
 export async function match(input: MatchInput, deps: MatchDeps): Promise<MatchOutcome> {
   const chars = [...input.text.trim()];
   if (chars.length < MIN_LENGTH) return { kind: "too_short" };
   const text = chars.slice(0, MAX_LENGTH).join("");
+
+  if (input.limited) {
+    // 被限流的人如果正处在危机中，仍然要看到援助热线：关键词检查不花额度，照做。
+    const crisis = hasCrisisKeyword(text);
+    await deps.usage.record(crisis ? { rateLimited: 1, crisis: 1 } : { rateLimited: 1 });
+    return crisis ? crisisOutcome(input.locale, deps) : { kind: "rate_limited" };
+  }
 
   const counts: UsageCounts = { matches: 1 };
   const outcome = await run(text, input, deps, counts);
@@ -142,13 +157,7 @@ async function run(text: string, input: MatchInput, deps: MatchDeps, counts: Usa
   if (spent >= RERANK_BUDGET) counts.budgetSkips = 1;
 
   const { level, mood } = await assess(text, deps.classifier, spent < CLASSIFY_BUDGET, counts);
-  if (level === "crisis") {
-    return {
-      kind: "crisis",
-      region: DEFAULT_REGION[input.locale],
-      resources: deps.crisisResources(input.locale),
-    };
-  }
+  if (level === "crisis") return crisisOutcome(input.locale, deps);
 
   let candidates: LiveQuote[];
   try {
@@ -169,5 +178,5 @@ async function run(text: string, input: MatchInput, deps: MatchDeps, counts: Usa
   if (spent < RERANK_BUDGET && !picked) counts.rerankFailures = 1;
   const quotes = picked?.quotes ?? [candidates[0]];
   const cards = quotes.map((q, i) => toCard(q, input.locale, (i === 0 && picked?.resonance) || undefined));
-  return { kind: "result", card: cards[0], more: cards.slice(1) };
+  return { kind: "result", card: cards[0], more: cards.slice(1), mood };
 }

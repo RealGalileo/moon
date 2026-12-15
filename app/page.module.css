@@ -221,10 +221,87 @@ label.note {
   color: #7c829a;
 }
 
-.again {
-  display: flex;
-  justify-content: center;
+.feedback {
   margin-top: 20px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.body .actions button[aria-pressed="true"] {
+  color: var(--moon);
+  border-color: var(--moon);
+  cursor: default;
+}
+
+.thanks {
+  margin: 14px 0 0;
+  text-align: center;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.panel {
+  margin-top: 16px;
+  padding: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+
+.panel > p {
+  margin: 0 0 10px;
+  color: var(--mute);
+  font-size: 14px;
+}
+
+.reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.body .reasons button {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.body .reasons button[aria-pressed="true"] {
+  color: #141830;
+  background: var(--moon);
+  border-color: var(--moon);
+}
+
+.consent {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 16px 0;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.consent input {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: var(--moon);
+}
+
+.consent small {
+  display: block;
+  margin-top: 2px;
+  color: var(--mute);
+  font-size: 12px;
+}
+
+.panel .actions {
+  justify-content: flex-end;
 }
 
 .empty {

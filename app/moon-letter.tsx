@@ -1,10 +1,12 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import type { FeedbackReason } from "@/lib/feedback/record";
 import type { QuoteCard } from "@/lib/match/card";
 import { REGIONS, type CrisisResources, type Region } from "@/lib/safety/regions";
 import { MAX_LENGTH, type MatchOutcome } from "@/lib/match/match";
-import { findQuote, skipQuote } from "./actions";
+import type { Mood } from "@/lib/safety/classifier";
+import { findQuote, sendFeedback, skipQuote } from "./actions";
 import styles from "./page.module.css";
 import { Sky } from "./sky";
 
@@ -20,6 +22,14 @@ const MESSAGES: Partial<Record<MatchOutcome["kind"], string>> = {
   too_short: "多说一点吧：发生了什么，你现在是什么感受？这样更容易找到和你相似的人。",
   none: "这一次没有找到很贴切的人。换个说法，或者多写几句试试？",
   error: "月亮被云遮住了一会儿，请稍后再试。",
+  rate_limited: "今晚已经找了很多位了，月亮也要歇一会儿。过几分钟再来吧。",
+};
+
+const REASONS: Record<FeedbackReason, string> = {
+  situation_mismatch: "处境不像我",
+  tone_mismatch: "语气不对",
+  hard_to_understand: "看不懂",
+  source_doubt: "出处好像有误",
 };
 
 const EXHAUSTED = "和你处境相近的人，都已经在这里了。换个说法，或者多写几句，再试试看？";
@@ -58,13 +68,16 @@ export function MoonLetter() {
     });
   }
 
-  function next() {
+  /**
+   * 换下一位。record = false 时不记“再换一位”（用户已经点了“不贴切”，同一张卡片不重复记）。
+   */
+  function next(record = true) {
     if (outcome?.kind !== "result") return;
-    void skipQuote(outcome.card.id);
+    if (record) void skipQuote(outcome.card.id, seen.indexOf(outcome.card.id) + 1);
     // 重排时已经挑好的后几名，直接换上，不再请求。
     const [card, ...more] = outcome.more;
     if (card) {
-      setOutcome({ kind: "result", card, more });
+      setOutcome({ ...outcome, card, more });
       return;
     }
     startTransition(async () => show(await findQuote(asked, seen)));
@@ -134,11 +147,15 @@ export function MoonLetter() {
           {outcome?.kind === "result" && (
             <>
               <Card card={outcome.card} />
-              <div className={styles.again}>
-                <button type="button" onClick={next} disabled={pending}>
-                  {pending ? "正在寻找……" : "再换一位"}
-                </button>
-              </div>
+              <Feedback
+                key={outcome.card.id}
+                card={outcome.card}
+                position={seen.indexOf(outcome.card.id) + 1}
+                mood={outcome.mood}
+                text={asked}
+                pending={pending}
+                onNext={next}
+              />
             </>
           )}
           {outcome?.kind === "crisis" && (
@@ -152,7 +169,7 @@ export function MoonLetter() {
         </div>
       </div>
 
-      <p className={styles.foot}>本站不能替代专业心理帮助。你写下的内容不会被保存。</p>
+      <p className={styles.foot}>本站不能替代专业心理帮助。你写下的内容不会被保存，除非你在反馈时勾选附上。</p>
     </>
   );
 }
@@ -189,6 +206,117 @@ function Card({ card }: { card: QuoteCard }) {
 
       <p className={styles.source}>出处：{card.source}</p>
     </article>
+  );
+}
+
+/**
+ * 卡片下面的三个按钮：说中了 / 不贴切 / 再换一位（#9）。
+ * 点“不贴切”展开原因；选了“出处好像有误”以外的原因，提交后自动换下一位。
+ * 心事只在勾选“附上我写的话”时才随反馈发出。
+ */
+function Feedback({
+  card,
+  position,
+  mood,
+  text,
+  pending,
+  onNext,
+}: {
+  card: QuoteCard;
+  position: number;
+  mood: Mood | null;
+  text: string;
+  pending: boolean;
+  onNext: (record?: boolean) => void;
+}) {
+  const [state, setState] = useState<"idle" | "fit" | "asking" | "source" | "limited">("idle");
+  /** “说中了”每张卡片只记一次，展开“不贴切”后也保持按下。 */
+  const [fit, setFit] = useState(false);
+  const [reason, setReason] = useState<FeedbackReason | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  function send(kind: "fit" | "not_fit") {
+    return sendFeedback({
+      quoteId: card.id,
+      kind,
+      reason: kind === "not_fit" ? reason : undefined,
+      position,
+      mood,
+      consent: kind === "not_fit" && consent,
+      text: kind === "not_fit" && consent ? text : undefined,
+    }).catch(() => ({ ok: false, reason: "error" }) as const);
+  }
+
+  async function submitNotFit() {
+    if (!reason) return;
+    setSending(true);
+    const res = await send("not_fit");
+    setSending(false);
+    if (!res.ok && res.reason === "rate_limited") return setState("limited");
+    if (reason === "source_doubt") return setState("source");
+    onNext(false);
+  }
+
+  return (
+    <div className={styles.feedback}>
+      <div className={styles.actions}>
+        <button
+          type="button"
+          aria-pressed={fit}
+          disabled={fit}
+          onClick={() => {
+            setFit(true);
+            setState("fit");
+            void send("fit");
+          }}
+        >
+          说中了
+        </button>
+        <button
+          type="button"
+          aria-expanded={state === "asking"}
+          onClick={() => setState(state === "asking" ? "idle" : "asking")}
+        >
+          不贴切
+        </button>
+        <button type="button" onClick={() => onNext()} disabled={pending}>
+          {pending ? "正在寻找……" : "再换一位"}
+        </button>
+      </div>
+
+      {state === "fit" && <p className={styles.thanks}>谢谢告诉我们。很高兴，有人懂你此刻的心情。</p>}
+      {state === "source" && <p className={styles.thanks}>谢谢，我们会再核对这一条的出处。</p>}
+      {state === "limited" && <p className={styles.thanks}>反馈有点频繁了，过几分钟再试吧。</p>}
+
+      {state === "asking" && (
+        <div className={styles.panel}>
+          <p id="why">哪里不贴切？</p>
+          <div className={styles.reasons} role="group" aria-labelledby="why">
+            {(Object.keys(REASONS) as FeedbackReason[]).map((r) => (
+              <button key={r} type="button" aria-pressed={r === reason} onClick={() => setReason(r)}>
+                {REASONS[r]}
+              </button>
+            ))}
+          </div>
+          <label className={styles.consent}>
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            <span>
+              附上我写的话，帮助改进匹配
+              <small>会去掉电话、邮箱等信息后匿名保存。请不要写真实姓名。</small>
+            </span>
+          </label>
+          <div className={styles.actions}>
+            <button type="button" onClick={() => setState("idle")}>
+              取消
+            </button>
+            <button type="button" className={styles.go} disabled={!reason || sending} onClick={submitNotFit}>
+              {sending ? "正在提交……" : reason === "source_doubt" || !reason ? "提交" : "提交，换一位"}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
