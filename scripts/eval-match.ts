@@ -12,6 +12,7 @@ import type { LiveQuote } from "../lib/catalog/search";
 import { connect } from "../lib/db/client";
 import { liveQuoteSearch } from "../lib/match/live-search";
 import { match, type MatchDeps } from "../lib/match/match";
+import { noUsageMeter } from "../lib/usage/meter";
 import { llmReranker, type Pick } from "../lib/match/rerank";
 import { workersAiJson } from "../lib/ai/workers-ai";
 import { llmClassifier, type Assessment } from "../lib/safety/classifier";
@@ -64,6 +65,8 @@ async function main() {
         crisisResources: loadCrisisResources,
         search: { candidates: async (t, o) => (pool = await search.candidates(t, o)) },
         reranker: { rerank: async (input) => (picked = await reranker.rerank(input)) },
+        // 评测不写线上计数，也不受用量保护影响（但会花今天的额度）。
+        usage: noUsageMeter,
       };
       neurons = { 评估: 0, 向量: 0, 重排: 0 };
       const started = Date.now();

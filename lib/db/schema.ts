@@ -2,6 +2,8 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
+  doublePrecision,
   index,
   integer,
   pgTable,
@@ -107,5 +109,32 @@ export const feedback = pgTable(
     check("feedback_text_needs_consent", sql`${t.userText} is null or ${t.consent}`),
   ],
 );
+
+/**
+ * 每天的用量计数（UTC 日期，和 Workers AI 免费额度的重置时间一致）。
+ * 只有次数和 Neurons，不存心事、不存条目、不存任何能认出用户的信息。
+ * 用量保护靠 neurons 这一列：快到免费额度时先停掉重排，再停掉 LLM 危机分类（见 ADR 0004）。
+ */
+export const dailyUsage = pgTable("daily_usage", {
+  day: date("day").primaryKey(),
+  /** 走到匹配这一步的请求（太短的不算）。 */
+  matches: integer("matches").notNull().default(0),
+  /** 判为危机、给出援助资源。 */
+  crisis: integer("crisis").notNull().default(0),
+  /** 相关条目都看过了。 */
+  exhausted: integer("exhausted").notNull().default(0),
+  /** 向量检索或数据库出错，用户看到“出错了”。 */
+  errors: integer("errors").notNull().default(0),
+  /** LLM 危机分类出错或超时，按“疑似”处理。 */
+  classifierFailures: integer("classifier_failures").notNull().default(0),
+  /** 重排出错或结果不合格，退回向量第一名 + 模板共鸣句。 */
+  rerankFailures: integer("rerank_failures").notNull().default(0),
+  /** 因为快到额度而跳过了 LLM（重排或危机分类）的请求。 */
+  budgetSkips: integer("budget_skips").notNull().default(0),
+  /** 点了“再换一位”。 */
+  skips: integer("skips").notNull().default(0),
+  /** 线上请求花掉的 Neurons（Workers AI 返回值里的 neurons 之和；本地评测不算在内）。 */
+  neurons: doublePrecision("neurons").notNull().default(0),
+});
 
 export type QuoteRow = typeof quotes.$inferInsert;

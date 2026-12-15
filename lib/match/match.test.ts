@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveQuote } from "../catalog/search";
 import type { CrisisClassifier, Mood, SafetyLevel } from "../safety/classifier";
 import type { CrisisResources } from "../safety/resources";
 import type { Locale } from "./card";
 import { match, POOL_SIZE, RERANK_SIZE, type MatchDeps, type MatchInput, type QuoteSearch, type SearchOptions } from "./match";
 import type { Pick, Reranker } from "./rerank";
+import { CLASSIFY_BUDGET, RERANK_BUDGET, type UsageCounts } from "../usage/meter";
 
 function entry(overrides: Partial<LiveQuote> = {}): LiveQuote {
   return {
@@ -102,23 +103,28 @@ function deps({
   safety = "none",
   mood = "low",
   rerank,
+  spent = 0,
 }: {
   library?: LiveQuote[];
   safety?: Behavior<SafetyLevel>;
   mood?: Mood;
   rerank?: RerankBehavior;
+  /** 今天已经花掉的 Neurons。 */
+  spent?: number;
 } = {}) {
   const { calls: searchCalls, search } = fakeSearch(library);
   const { calls: classifierCalls, classifier } = fakeClassifier(safety, mood);
   const { calls: rerankCalls, reranker } = fakeReranker(rerank);
   const resourceLocales: Locale[] = [];
+  const recorded: UsageCounts[] = [];
   const d: MatchDeps = {
     search,
     classifier,
     reranker,
     crisisResources: (locale) => (resourceLocales.push(locale), RESOURCES),
+    usage: { neuronsToday: async () => spent, record: async (c) => void recorded.push(c) },
   };
-  return Object.assign(d, { searchCalls, classifierCalls, rerankCalls, resourceLocales });
+  return Object.assign(d, { searchCalls, classifierCalls, rerankCalls, resourceLocales, recorded });
 }
 
 const input = (text: string, excludeIds: string[] = [], locale: Locale = "zh-Hans"): MatchInput => ({
@@ -488,6 +494,68 @@ describe("match", () => {
       }
       // “相关条目”是向量最近的 POOL_SIZE 条；更远的不再推荐。
       expect(seen).toHaveLength(POOL_SIZE);
+    });
+  });
+
+  describe("每日用量与用量保护", () => {
+    beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+
+    it("正常匹配记一次 matches，不记心事", async () => {
+      const d = deps();
+      await match(input(HEART), d);
+      expect(d.recorded).toEqual([{ matches: 1 }]);
+      expect(JSON.stringify(d.recorded)).not.toContain("狼狈");
+    });
+
+    it("太短的不记", async () => {
+      const d = deps();
+      await match(input("难过"), d);
+      expect(d.recorded).toEqual([]);
+    });
+
+    it("分别记下危机、看完、出错、分类失败、重排失败", async () => {
+      const crisis = deps();
+      await match(input("我真的不想活了，活着没有意思"), crisis);
+      expect(crisis.recorded).toEqual([{ matches: 1, crisis: 1 }]);
+
+      const none = deps();
+      await match(input(HEART, ["su-shi-dingfengbo"]), none);
+      expect(none.recorded).toEqual([{ matches: 1, exhausted: 1 }]);
+
+      const broken = deps();
+      broken.search = { candidates: async () => Promise.reject(new Error("Neon 连接失败")) };
+      await match(input(HEART), broken);
+      expect(broken.recorded).toEqual([{ matches: 1, errors: 1 }]);
+
+      const failing = deps({ safety: "throw", rerank: "throw" });
+      await match(input(HEART), failing);
+      expect(failing.recorded).toEqual([{ matches: 1, classifierFailures: 1, rerankFailures: 1 }]);
+    });
+
+    it(`今天花到 ${RERANK_BUDGET} Neurons 后不再重排，只用向量第一条；危机分类照常`, async () => {
+      const d = deps({ library: [entry({ id: "a" }), entry({ id: "b" })], spent: RERANK_BUDGET });
+      const outcome = await match(input(HEART), d);
+      expect(outcome).toMatchObject({ kind: "result", card: { id: "a" }, more: [] });
+      expect(d.rerankCalls).toHaveLength(0);
+      expect(d.classifierCalls).toHaveLength(1);
+      expect(d.recorded).toEqual([{ matches: 1, budgetSkips: 1 }]);
+    });
+
+    it(`花到 ${CLASSIFY_BUDGET} 后连 LLM 危机分类也停掉：按“疑似”处理，跳过涉及轻生的条目`, async () => {
+      const d = deps({
+        library: [entry({ id: "dark", crisisExclude: true }), entry({ id: "ok" })],
+        spent: CLASSIFY_BUDGET,
+      });
+      const outcome = await match(input(HEART), d);
+      expect(outcome).toMatchObject({ kind: "result", card: { id: "ok" } });
+      expect(d.classifierCalls).toHaveLength(0);
+      expect(d.searchCalls[0].opts.avoidCrisisExcluded).toBe(true);
+    });
+
+    it("额度快用完时，关键词仍然能拦下危机", async () => {
+      const d = deps({ spent: CLASSIFY_BUDGET });
+      const outcome = await match(input("我真的不想活了，活着没有意思"), d);
+      expect(outcome.kind).toBe("crisis");
     });
   });
 });
