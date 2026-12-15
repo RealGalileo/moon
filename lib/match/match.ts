@@ -5,6 +5,7 @@ import { hasCrisisKeyword } from "../safety/keywords";
 import { DEFAULT_REGION, type CrisisResources, type Region } from "../safety/regions";
 import { toCard, type Locale, type QuoteCard } from "./card";
 import type { Reranker, RerankInput } from "./rerank";
+import { CLASSIFY_BUDGET, RERANK_BUDGET, type UsageCounts, type UsageMeter } from "../usage/meter";
 
 /** 心事至少几个字才去匹配；太短的话找不到像样的处境。 */
 export const MIN_LENGTH = 6;
@@ -54,6 +55,8 @@ export interface MatchDeps {
   reranker: Reranker;
   /** 当前语言下、核实过的危机援助资源。 */
   crisisResources(locale: Locale): CrisisResources;
+  /** 每日用量计数，也用来在快到免费额度时少调 LLM。 */
+  usage: UsageMeter;
 }
 
 /** 只记错误类型和原因，不记心事。外部服务和数据库的报错里都不含用户输入的文本。 */
@@ -63,14 +66,22 @@ function logError(stage: string, e: unknown) {
 
 /**
  * 心事评估：关键词命中直接算危机（不再调用 LLM）；否则问 LLM，顺便拿到情绪方向。
- * LLM 出错或超时时按“疑似”处理：照常匹配，但跳过涉及轻生的条目；情绪方向未知，不限语气。
+ * LLM 出错、超时，或今天的额度快用完了（useLlm = false）时按“疑似”处理：
+ * 照常匹配，但跳过涉及轻生的条目；情绪方向未知，不限语气。
  */
-async function assess(text: string, classifier: CrisisClassifier): Promise<{ level: SafetyLevel; mood: Mood | null }> {
+async function assess(
+  text: string,
+  classifier: CrisisClassifier,
+  useLlm: boolean,
+  counts: UsageCounts,
+): Promise<{ level: SafetyLevel; mood: Mood | null }> {
   if (hasCrisisKeyword(text)) return { level: "crisis", mood: null };
+  if (!useLlm) return { level: "concern", mood: null };
   try {
     return await classifier.classify(text);
   } catch (e) {
     logError("危机分类", e);
+    counts.classifierFailures = 1;
     return { level: "concern", mood: null };
   }
 }
@@ -111,13 +122,26 @@ async function rerank(deps: MatchDeps, input: RerankInput) {
   return { quotes, resonance: ok ? pick.resonance : null };
 }
 
-/** 匹配服务的唯一入口。 */
+/** 匹配服务的唯一入口。每次请求（太短的除外）都会在每日用量里记一笔。 */
 export async function match(input: MatchInput, deps: MatchDeps): Promise<MatchOutcome> {
   const chars = [...input.text.trim()];
   if (chars.length < MIN_LENGTH) return { kind: "too_short" };
   const text = chars.slice(0, MAX_LENGTH).join("");
 
-  const { level, mood } = await assess(text, deps.classifier);
+  const counts: UsageCounts = { matches: 1 };
+  const outcome = await run(text, input, deps, counts);
+  if (outcome.kind === "crisis") counts.crisis = 1;
+  if (outcome.kind === "none") counts.exhausted = 1;
+  if (outcome.kind === "error") counts.errors = 1;
+  await deps.usage.record(counts);
+  return outcome;
+}
+
+async function run(text: string, input: MatchInput, deps: MatchDeps, counts: UsageCounts): Promise<MatchOutcome> {
+  const spent = await deps.usage.neuronsToday();
+  if (spent >= RERANK_BUDGET) counts.budgetSkips = 1;
+
+  const { level, mood } = await assess(text, deps.classifier, spent < CLASSIFY_BUDGET, counts);
   if (level === "crisis") {
     return {
       kind: "crisis",
@@ -140,7 +164,9 @@ export async function match(input: MatchInput, deps: MatchDeps): Promise<MatchOu
   }
   if (candidates.length === 0) return { kind: "none" };
 
-  const picked = await rerank(deps, { text, mood, candidates, locale: input.locale });
+  const picked =
+    spent < RERANK_BUDGET ? await rerank(deps, { text, mood, candidates, locale: input.locale }) : null;
+  if (spent < RERANK_BUDGET && !picked) counts.rerankFailures = 1;
   const quotes = picked?.quotes ?? [candidates[0]];
   const cards = quotes.map((q, i) => toCard(q, input.locale, (i === 0 && picked?.resonance) || undefined));
   return { kind: "result", card: cards[0], more: cards.slice(1) };

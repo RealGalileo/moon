@@ -14,10 +14,12 @@
     "db:migrate": "tsx --env-file-if-exists=.env.local scripts/migrate.ts",
     "vercel-build": "tsx --env-file-if-exists=.env.local scripts/vercel-build.ts && next build",
     "eval:match": "tsx --env-file-if-exists=.env.local scripts/eval-match.ts",
-    "eval:crisis": "tsx --env-file-if-exists=.env.local scripts/eval-crisis.ts"
+    "eval:crisis": "tsx --env-file-if-exists=.env.local scripts/eval-crisis.ts",
+    "usage": "tsx --env-file-if-exists=.env.local scripts/usage.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
+    "@vercel/analytics": "^2.0.1",
     "csv-parse": "^7.0.3",
     "drizzle-orm": "^0.45.4",
     "next": "16.5.1",
