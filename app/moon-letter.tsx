@@ -74,8 +74,14 @@ export function MoonLetter() {
     <>
       <section className={styles.hero}>
         <Sky rising={pending || outcome !== null} />
-        <h1>千里共婵娟</h1>
-        <p>写下此刻的心情和处境。总有一个人，曾和你望着同一轮月亮。</p>
+        <div className={styles.heading}>
+          <h1>千里共婵娟</h1>
+          {/* 两句各自不断行：窄屏上在句号处换行，不会断在“曾 / 和你”中间。 */}
+          <p>
+            <span>写下此刻的心情和处境。</span>
+            <span>总有一个人，曾和你望着同一轮月亮。</span>
+          </p>
+        </div>
       </section>
 
       <div className={styles.body}>

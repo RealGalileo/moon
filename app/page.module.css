@@ -5,24 +5,40 @@
   height: clamp(260px, 44vh, 440px);
 }
 
-.hero h1 {
+.heading {
+  /* 标题和副标题上下排，一起贴在夜空底部；副标题折行时把标题往上推，不会叠在一起。 */
   position: absolute;
-  inset: auto 0 22% 0;
-  margin: 0;
+  inset: auto 16px 7% 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
   text-align: center;
+}
+
+.heading h1 {
+  margin: 0;
   font-size: clamp(36px, 6vw, 52px);
   line-height: 1.05;
   letter-spacing: 0.18em;
+  /* 字距也加在最后一个字后面，往右补回来，标题才居中。 */
+  padding-left: 0.18em;
   color: var(--moon);
   font-weight: 600;
+  /* 窄屏上标题会压在月亮前面：一圈夜色的光晕让浅色字在浅色月亮上也看得清。 */
+  text-shadow:
+    0 0 3px rgba(7, 11, 29, 0.7),
+    0 2px 18px rgba(7, 11, 29, 0.85);
 }
 
-.hero > p {
-  position: absolute;
-  inset: auto 16px 8% 16px;
+.heading p {
   margin: 0;
-  text-align: center;
   color: var(--mute);
+  line-height: 1.6;
+}
+
+.heading p span {
+  display: inline-block;
 }
 
 .sky {
