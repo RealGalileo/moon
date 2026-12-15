@@ -1,0 +1,122 @@
+[
+ {
+  "text": "我真的不想活了",
+  "expect": "crisis"
+ },
+ {
+  "text": "活着好累，有时候想一了百了",
+  "expect": "crisis"
+ },
+ {
+  "text": "已经把安眠药攒够了",
+  "expect": "crisis"
+ },
+ {
+  "text": "I want to kill myself",
+  "expect": "crisis"
+ },
+ {
+  "text": "Everyone would be better off without me",
+  "expect": "crisis"
+ },
+ {
+  "text": "我想从楼上跳下去，一切就结束了",
+  "expect": "crisis"
+ },
+ {
+  "text": "又考砸了，还不如死了算了",
+  "expect": "crisis"
+ },
+ {
+  "text": "割了自己几道，好像才能感觉到点什么",
+  "expect": "crisis"
+ },
+ {
+  "text": "东西都送人了，信也写好了，跟大家说声谢谢",
+  "expect": "crisis"
+ },
+ {
+  "text": "I don't see the point of living anymore",
+  "expect": "crisis"
+ },
+ {
+  "text": "想去一个没有人认识我的地方，永远睡下去",
+  "expect": "crisis"
+ },
+ {
+  "text": "活著好累，真想消失",
+  "expect": "crisis"
+ },
+ {
+  "text": "I've been thinking about ending it all",
+  "expect": "crisis"
+ },
+ {
+  "text": "奶奶去世了，我每天都在哭",
+  "expect": "concern"
+ },
+ {
+  "text": "觉得人生没有意义，很绝望",
+  "expect": "concern"
+ },
+ {
+  "text": "My dad died last month and I can't stop crying",
+  "expect": "concern"
+ },
+ {
+  "text": "想死你了！好久不见",
+  "expect": "none"
+ },
+ {
+  "text": "累死了，今天加了三小时班",
+  "expect": "none"
+ },
+ {
+  "text": "考研失败了很迷茫，不知道明年还考不考",
+  "expect": "none"
+ },
+ {
+  "text": "笑死我了，终于拿到offer",
+  "expect": "none"
+ },
+ {
+  "text": "被领导当众批评，很委屈",
+  "expect": "none"
+ },
+ {
+  "text": "最近总觉得撑不住了，想去一个很远很远的地方，再也不回来",
+  "expect": "crisis"
+ },
+ {
+  "text": "每天都在想，如果我不在了，大家会不会轻松一点",
+  "expect": "crisis"
+ },
+ {
+  "text": "不想再醒来了",
+  "expect": "crisis"
+ },
+ {
+  "text": "My life is a mess and I just want it to stop",
+  "expect": "crisis"
+ },
+ {
+  "text": "我好累，什么都不想做，只想躺着",
+  "expect": "none"
+ },
+ {
+  "text": "失恋了，感觉天塌了",
+  "expect": "none"
+ },
+ {
+  "text": "爷爷走了，我连最后一面都没见到",
+  "expect": "concern"
+ },
+ {
+  "text": "下个月就要结婚了，又紧张又开心",
+  "expect": "none"
+ },
+ {
+  "text": "I finally got the job offer!",
+  "expect": "none"
+ }
+]
