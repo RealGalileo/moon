@@ -1,3 +1,4 @@
+import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -9,7 +10,11 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-Hans">
-      <body>{children}</body>
+      <body>
+        {children}
+        {/* 访问统计（Vercel Web Analytics）：不用 cookie，只记页面网址、来源和设备类型。心事走 POST，不在网址里。 */}
+        <Analytics />
+      </body>
     </html>
   );
 }
