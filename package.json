@@ -15,7 +15,8 @@
     "vercel-build": "tsx --env-file-if-exists=.env.local scripts/vercel-build.ts && next build",
     "eval:match": "tsx --env-file-if-exists=.env.local scripts/eval-match.ts",
     "eval:crisis": "tsx --env-file-if-exists=.env.local scripts/eval-crisis.ts",
-    "usage": "tsx --env-file-if-exists=.env.local scripts/usage.ts"
+    "usage": "tsx --env-file-if-exists=.env.local scripts/usage.ts",
+    "feedback": "tsx --env-file-if-exists=.env.local scripts/feedback.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",
